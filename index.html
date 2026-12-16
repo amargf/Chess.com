@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>تطبيق الشطرنج الذكي | js-chess-engine</title>
+  <title>تطبيق الشطرنج الذكي | Stockfish 10.0.2</title>
 
   <!-- المكتبات الخارجية (CDN) -->
   <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css" />
@@ -587,9 +587,9 @@
     <div class="setting-row" id="difficulty-row">
       <label>الصعوبة:</label>
       <select id="select-skill">
-        <option value="1">سهل 🟢</option>
-        <option value="3" selected>متوسط 🟡</option>
-        <option value="5">محترف 🔴</option>
+        <option value="0">سهل 🟢</option>
+        <option value="10" selected>متوسط 🟡</option>
+        <option value="20">محترف (لا يهزم) 🔴</option>
       </select>
     </div>
     <div class="setting-row">
@@ -645,7 +645,7 @@
   <div class="player-bar" id="top-player-bar">
     <div class="player-info">
       <span class="player-dot" id="top-dot"></span>
-      <span id="top-player-name">js-chess-engine</span>
+      <span id="top-player-name">Stockfish</span>
     </div>
     <div class="clock-box" id="top-clock">05:00</div>
   </div>
@@ -664,7 +664,7 @@
     <div class="clock-box active-clock" id="bottom-clock">05:00</div>
   </div>
 
-  <!-- لوحة الاقتراحات (أفضل نقلتين) -->
+  <!-- لوحة الاقتراحات (MultiPV 2) -->
   <div class="suggestions-panel" id="suggestions-panel">
     <div class="suggestions-header">
       <span>🧠 اقتراحات المحرك</span>
@@ -724,265 +724,35 @@
   </div>
 </div>
 
-<script type="module">
-  /* ===================================================================
-     1. استيراد محرك js-chess-engine الصغير عبر ESM (مع احتياط عند تعطل CDN)
-     =================================================================== */
-  let ExternalEngine = null;
-  let searchJobTimer = null;
-
-  async function loadExternalEngine() {
-    document.getElementById('engine-status').textContent = 'تحميل المحرك...';
-    try {
-      const mod = await import('https://cdn.jsdelivr.net/npm/js-chess-engine@2/+esm');
-      ExternalEngine = mod;
-      document.getElementById('engine-status').textContent = 'المحرك جاهز';
-    } catch (err) {
-      console.warn('js-chess-engine import fallback:', err);
-      ExternalEngine = null;
-      document.getElementById('engine-status').textContent = 'احتياط جاهز';
-    }
-    if (!window.isGameOver && window.gameMode !== 'editor') {
-      if ((window.gameMode === 'engine' || window.gameMode === 'custom_play_stockfish') && window.game.turn() !== window.playerColor) {
-        window.makeStockfishMove();
-      } else {
-        window.triggerSilentAnalysis();
-      }
-    }
-  }
-
-  // التحقق من أن النقلة قانونية 100% وفق chess.js وإرجاع كائن النقلة القانوني
-  function resolveLegalMove(chessInstance, rawFrom, rawTo, promoChar) {
-    if (!rawFrom || !rawTo) return null;
-    const from = String(rawFrom).toLowerCase();
-    const to = String(rawTo).toLowerCase();
-    const legalMoves = chessInstance.moves({ verbose: true });
-
-    const candidates = legalMoves.filter(m => m.from === from && m.to === to);
-    if (!candidates.length) return null;
-
-    if (promoChar) {
-      const p = String(promoChar).toLowerCase();
-      const exactPromo = candidates.find(m => m.promotion === p);
-      if (exactPromo) return exactPromo;
-    }
-    const queenPromo = candidates.find(m => m.promotion === 'q');
-    return queenPromo || candidates[0];
-  }
-
-  // محرك احتياطي بسيط في حال تعذر تحميل js-chess-engine من الشبكة
-  const PIECE_WEIGHTS = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
-
-  function fallbackEvalWhite(chessInstance) {
-    if (chessInstance.in_checkmate()) {
-      return chessInstance.turn() === 'w' ? -99999 : 99999;
-    }
-    if (chessInstance.in_draw() || chessInstance.in_stalemate() || chessInstance.in_threefold_repetition()) {
-      return 0;
-    }
-    let total = 0;
-    const grid = chessInstance.board();
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const piece = grid[r][c];
-        if (!piece) continue;
-        const w = PIECE_WEIGHTS[piece.type] || 0;
-        total += piece.color === 'w' ? w : -w;
-      }
-    }
-    return total;
-  }
-
-  function computeFallbackTopTwo(chessInstance) {
-    const moves = chessInstance.moves({ verbose: true });
-    if (!moves.length) return [];
-    const turnIsWhite = chessInstance.turn() === 'w';
-    const list = [];
-
-    for (const m of moves) {
-      chessInstance.move(m);
-      const cpWhite = fallbackEvalWhite(chessInstance);
-      chessInstance.undo();
-      list.push({
-        moveObj: m,
-        uci: `${m.from}${m.to}${m.promotion || ''}`,
-        cpWhite
-      });
-    }
-    list.sort((a, b) => (turnIsWhite ? b.cpWhite - a.cpWhite : a.cpWhite - b.cpWhite));
-    return list.slice(0, 2);
-  }
-
-  // استعلام js-chess-engine لتحليل أفضل نقلتين والتقييم (كلها موثقة بقانونية chess.js)
-  function computeEngineTopTwo(chessInstance, level) {
-    if (!ExternalEngine || typeof ExternalEngine.ai !== 'function') {
-      return computeFallbackTopTwo(chessInstance);
-    }
-
-    const aiLevel = Math.max(1, Math.min(5, parseInt(level, 10) || 3));
-    const fen = chessInstance.fen();
-    const turnIsWhite = chessInstance.turn() === 'w';
-    const scoredMap = new Map();
-
-    try {
-      const result = ExternalEngine.ai(fen, { level: aiLevel, play: false, analysis: true });
-      const topEntry = result && result.move ? Object.entries(result.move)[0] : null;
-      if (topEntry) {
-        const legal = resolveLegalMove(chessInstance, topEntry[0], topEntry[1], 'q');
-        if (legal) {
-          chessInstance.move(legal);
-          const cpWhite = fallbackEvalWhite(chessInstance);
-          chessInstance.undo();
-          scoredMap.set(`${legal.from}${legal.to}${legal.promotion || ''}`, {
-            moveObj: legal,
-            uci: `${legal.from}${legal.to}${legal.promotion || ''}`,
-            cpWhite
-          });
-        }
-      }
-
-      if (result && result.analysis && typeof result.analysis === 'object') {
-        for (const [key, val] of Object.entries(result.analysis)) {
-          let from = null;
-          let to = null;
-          if (typeof val === 'string' && key.length === 2 && val.length === 2) {
-            from = key;
-            to = val;
-          } else if (key.length >= 4) {
-            from = key.slice(0, 2);
-            to = key.slice(2, 4);
-          }
-          const legal = resolveLegalMove(chessInstance, from, to, 'q');
-          if (!legal) continue;
-          const uci = `${legal.from}${legal.to}${legal.promotion || ''}`;
-          if (scoredMap.has(uci)) continue;
-
-          let cpWhite = null;
-          if (typeof val === 'number' && Number.isFinite(val)) {
-            cpWhite = turnIsWhite ? val : -val;
-          } else {
-            chessInstance.move(legal);
-            cpWhite = fallbackEvalWhite(chessInstance);
-            chessInstance.undo();
-          }
-          scoredMap.set(uci, { moveObj: legal, uci, cpWhite });
-        }
-      }
-    } catch (e) {
-      console.warn('js-chess-engine analysis error:', e);
-      return computeFallbackTopTwo(chessInstance);
-    }
-
-    const sorted = Array.from(scoredMap.values());
-    if (sorted.length < 2) {
-      const fallbackTwo = computeFallbackTopTwo(chessInstance);
-      for (const item of fallbackTwo) {
-        if (!scoredMap.has(item.uci)) {
-          sorted.push(item);
-        }
-      }
-    }
-
-    sorted.sort((a, b) => (turnIsWhite ? b.cpWhite - a.cpWhite : a.cpWhite - b.cpWhite));
-    return sorted.slice(0, 2);
-  }
-
-  window.stopEngineSearch = function () {
-    clearTimeout(searchJobTimer);
-    searchJobTimer = null;
-  };
-
-  window.triggerSilentAnalysis = function () {
-    window.stopEngineSearch();
-    window.clearSuggestions();
-    if (window.isGameOver || window.gameMode === 'editor') return;
-
-    document.getElementById('engine-status').textContent = 'يحلل...';
-    searchJobTimer = setTimeout(() => {
-      if (window.isGameOver || window.gameMode === 'editor') return;
-      const topTwo = computeEngineTopTwo(window.game, window.skillLevel);
-      window.bestMovesList = topTwo;
-      window.renderSuggestions();
-      document.getElementById('engine-status').textContent = ExternalEngine ? 'المحرك جاهز' : 'احتياط جاهز';
-    }, 25);
-  };
-
-  window.makeStockfishMove = function () {
-    window.stopEngineSearch();
-    window.clearSuggestions();
-    if (window.isGameOver) return;
-
-    document.getElementById('engine-status').textContent = 'يفكر...';
-    searchJobTimer = setTimeout(() => {
-      if (window.isGameOver) return;
-      const legalMoves = window.game.moves({ verbose: true });
-      if (!legalMoves.length) return;
-
-      let chosenMove = null;
-      const aiLevel = Math.max(1, Math.min(5, parseInt(window.skillLevel, 10) || 3));
-
-      if (ExternalEngine && typeof ExternalEngine.aiMove === 'function') {
-        try {
-          const aiRes = ExternalEngine.aiMove(window.game.fen(), aiLevel);
-          if (aiRes && typeof aiRes === 'object') {
-            const entries = Object.entries(aiRes);
-            if (entries.length > 0) {
-              chosenMove = resolveLegalMove(window.game, entries[0][0], entries[0][1], 'q');
-            }
-          }
-        } catch (e) {
-          chosenMove = null;
-        }
-      }
-
-      const topTwo = computeEngineTopTwo(window.game, aiLevel);
-      window.bestMovesList = topTwo;
-      window.renderSuggestions();
-
-      if (!chosenMove && topTwo.length > 0) {
-        chosenMove = topTwo[0].moveObj;
-      }
-      if (!chosenMove) {
-        chosenMove = legalMoves[0];
-      }
-
-      const executed = window.game.move(chosenMove);
-      document.getElementById('engine-status').textContent = ExternalEngine ? 'المحرك جاهز' : 'احتياط جاهز';
-      if (executed) {
-        window.onMoveCompleted(executed);
-      }
-    }, 60);
-  };
-
-  loadExternalEngine();
-</script>
-
 <script>
   /* ===================================================================
-     2. منع قائمة السياق والتفاعلات غير المرغوبة على الجوال
+     1. منع قائمة السياق والتفاعلات غير المرغوبة على الجوال
      =================================================================== */
   document.addEventListener('contextmenu', e => e.preventDefault());
 
   /* ===================================================================
-     3. المتغيرات العامة وحالة التطبيق
+     2. المتغيرات العامة وحالة التطبيق
      =================================================================== */
   const PIECE_THEME = 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png';
+  const STOCKFISH_URL = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
 
-  window.game = new Chess();
+  let game = new Chess();
   let board = null;
+  let stockfish = null;
+  let engineReady = false;
 
   // أوضاع اللعب: 'engine' | 'friend' | 'import' | 'editor' | 'custom_play_stockfish' | 'custom_play_friend'
-  window.gameMode = 'engine';
-  window.playerColor = 'w';
+  let gameMode = 'engine';
+  let playerColor = 'w';
   let boardOrientation = 'white';
-  window.skillLevel = 3;
+  let skillLevel = 10;
   let baseTimeSeconds = 300;
 
   // حالة الساعات
   let whiteTime = 300;
   let blackTime = 300;
   let clockInterval = null;
-  window.isGameOver = false;
+  let isGameOver = false;
 
   // حالة التفاعل والنقلات
   let selectedSquare = null;
@@ -993,11 +763,14 @@
   // حالة محرر الموقف
   let selectedEditorTool = 'wP';
 
-  // حالة الاقتراحات
-  window.bestMovesList = [];
+  // حالة محرك Stockfish و MultiPV
+  let currentSearchMode = 'analysis'; // 'analysis' | 'play'
+  let isEngineThinking = false;
+  let bestMovesList = [];
+  const MULTIPV_COUNT = 2;
 
   /* ===================================================================
-     4. المؤثرات الصوتية عبر Web Audio API (تنشأ عند أول نقرة)
+     3. المؤثرات الصوتية عبر Web Audio API
      =================================================================== */
   let audioCtx = null;
 
@@ -1025,8 +798,125 @@
   }
 
   /* ===================================================================
-     5. عرض الاقتراحات وشريط التقييم وتظليل الرقعة
+     4. تهيئة محرك stockfish.js 10.0.2 عبر Worker
      =================================================================== */
+  function initStockfish() {
+    engineReady = false;
+    document.getElementById('engine-status').textContent = 'جاري التحميل...';
+
+    if (stockfish) {
+      try { stockfish.terminate(); } catch (_) {}
+      stockfish = null;
+    }
+
+    try {
+      const stockfishCode = `importScripts(${JSON.stringify(STOCKFISH_URL)});`;
+      const blob = new Blob([stockfishCode], { type: 'application/javascript' });
+      const blobURL = URL.createObjectURL(blob);
+      stockfish = new Worker(blobURL);
+
+      stockfish.onmessage = function (event) {
+        const line = typeof event.data === 'string' ? event.data.trim() : String(event.data);
+        if (line) handleEngineLine(line);
+      };
+
+      stockfish.onerror = function (err) {
+        console.warn('Stockfish 10.0.2 worker error:', err);
+        document.getElementById('engine-status').textContent = 'خطأ تحميل المحرك';
+      };
+
+      stockfish.postMessage('uci');
+      stockfish.postMessage('setoption name MultiPV value 2');
+      stockfish.postMessage('ucinewgame');
+      stockfish.postMessage('isready');
+    } catch (e) {
+      console.warn('Stockfish init failed:', e);
+      document.getElementById('engine-status').textContent = 'تعذر تشغيل المحرك';
+    }
+  }
+
+  function stopEngineSearch() {
+    if (stockfish && engineReady) {
+      stockfish.postMessage('stop');
+    }
+  }
+
+  function handleEngineLine(line) {
+    if (line === 'readyok') {
+      engineReady = true;
+      document.getElementById('engine-status').textContent = 'المحرك جاهز';
+      if (!isGameOver && gameMode !== 'editor') {
+        if ((gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor) {
+          makeStockfishMove();
+        } else {
+          triggerSilentAnalysis();
+        }
+      }
+      return;
+    }
+
+    if (line.startsWith('info') && line.includes('pv') && currentSearchMode === 'analysis') {
+      parseMultiPV(line);
+    }
+
+    if (line.startsWith('bestmove')) {
+      document.getElementById('engine-status').textContent = 'المحرك جاهز';
+      const parts = line.split(/\s+/);
+      const bestMove = parts[1];
+
+      if (currentSearchMode === 'play' && isEngineThinking && bestMove && bestMove !== '(none)') {
+        const isEngineTurn = (gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor;
+        if (isEngineTurn) {
+          isEngineThinking = false;
+          executeEngineMove(bestMove);
+        }
+      }
+    }
+  }
+
+  /* ===================================================================
+     5. تحليل MultiPV وعرض أول وثاني أفضل نقلة وشريط التقييم
+     =================================================================== */
+  function parseMultiPV(line) {
+    const mpvMatch = line.match(/multipv\s+(\d+)/);
+    const scoreMatch = line.match(/score\s+(cp|mate)\s+(-?\d+)/);
+    const pvMatch = line.match(/\bpv\s+([a-h][1-8][a-h][1-8][qrbn]?)/);
+
+    if (scoreMatch && pvMatch) {
+      const rank = mpvMatch ? parseInt(mpvMatch[1], 10) : 1;
+      if (rank > MULTIPV_COUNT) return;
+
+      const type = scoreMatch[1];
+      const val = parseInt(scoreMatch[2], 10);
+      const move = pvMatch[1];
+
+      const existingIdx = bestMovesList.findIndex(item => item.rank === rank);
+      const entry = { rank, move, type, val };
+      if (existingIdx >= 0) {
+        bestMovesList[existingIdx] = entry;
+      } else {
+        bestMovesList.push(entry);
+      }
+
+      bestMovesList.sort((a, b) => a.rank - b.rank);
+
+      if (rank === 1) {
+        updateEvalBar(type, val);
+      }
+      renderSuggestions();
+    }
+  }
+
+  function formatScore(type, val) {
+    const turnMultiplier = game.turn() === 'b' ? -1 : 1;
+    if (type === 'mate') {
+      const mateVal = val * turnMultiplier;
+      return `مات في ${Math.abs(mateVal)}`;
+    }
+    const cp = (val * turnMultiplier) / 100;
+    return (cp >= 0 ? '+' : '') + cp.toFixed(1);
+  }
+
   function formatMoveReadable(uci) {
     if (!uci || uci.length < 4) return '--';
     const from = uci.slice(0, 2);
@@ -1035,65 +925,51 @@
     return `${from} → ${to}${promo}`;
   }
 
-  function formatCpScore(cpWhite) {
-    if (typeof cpWhite !== 'number' || !Number.isFinite(cpWhite)) return '--';
-    if (Math.abs(cpWhite) >= 90000) {
-      return cpWhite > 0 ? 'مات للأبيض' : 'مات للأسود';
-    }
-    const pawns = cpWhite / 100;
-    return (pawns >= 0 ? '+' : '') + pawns.toFixed(1);
-  }
-
-  function updateEvalBarFromCp(cpWhite) {
-    if (typeof cpWhite !== 'number' || !Number.isFinite(cpWhite)) return;
+  function updateEvalBar(type, val) {
+    const turnMultiplier = game.turn() === 'b' ? -1 : 1;
+    const adjusted = val * turnMultiplier;
     let whitePercent = 50;
-    let label = '0.0';
 
-    if (Math.abs(cpWhite) >= 90000) {
-      whitePercent = cpWhite > 0 ? 96 : 4;
-      label = cpWhite > 0 ? '+M' : '-M';
+    if (type === 'mate') {
+      whitePercent = adjusted > 0 ? 96 : 4;
+      document.getElementById('eval-score').textContent = `M${Math.abs(adjusted)}`;
     } else {
-      const pawns = cpWhite / 100;
-      label = (pawns >= 0 ? '+' : '') + pawns.toFixed(1);
+      const pawns = adjusted / 100;
+      document.getElementById('eval-score').textContent = (pawns >= 0 ? '+' : '') + pawns.toFixed(1);
       whitePercent = 50 + (50 * (2 / (1 + Math.exp(-0.35 * pawns)) - 1));
       whitePercent = Math.max(5, Math.min(95, whitePercent));
     }
-
-    document.getElementById('eval-score').textContent = label;
     document.getElementById('eval-bar').style.width = `${whitePercent}%`;
   }
 
-  window.renderSuggestions = function () {
-    const first = window.bestMovesList[0];
-    const second = window.bestMovesList[1];
+  function renderSuggestions() {
+    const first = bestMovesList.find(m => m.rank === 1);
+    const second = bestMovesList.find(m => m.rank === 2);
 
-    document.getElementById('sug-1-move').textContent = first ? formatMoveReadable(first.uci) : '--';
-    document.getElementById('sug-1-score').textContent = first ? formatCpScore(first.cpWhite) : '--';
+    document.getElementById('sug-1-move').textContent = first ? formatMoveReadable(first.move) : '--';
+    document.getElementById('sug-1-score').textContent = first ? formatScore(first.type, first.val) : '--';
 
-    document.getElementById('sug-2-move').textContent = second ? formatMoveReadable(second.uci) : '--';
-    document.getElementById('sug-2-score').textContent = second ? formatCpScore(second.cpWhite) : '--';
+    document.getElementById('sug-2-move').textContent = second ? formatMoveReadable(second.move) : '--';
+    document.getElementById('sug-2-score').textContent = second ? formatScore(second.type, second.val) : '--';
 
-    if (first) {
-      updateEvalBarFromCp(first.cpWhite);
-    }
     applySuggestionHighlights();
-  };
+  }
 
   function applySuggestionHighlights() {
     $('#board .square-55d63').removeClass('highlight-best-move highlight-second-move');
     const showHints = document.getElementById('toggle-hints').checked;
-    if (!showHints || window.gameMode === 'editor') return;
+    if (!showHints || gameMode === 'editor') return;
 
-    const first = window.bestMovesList[0];
-    const second = window.bestMovesList[1];
+    const first = bestMovesList.find(m => m.rank === 1);
+    const second = bestMovesList.find(m => m.rank === 2);
 
-    if (second && second.uci.length >= 4) {
-      $(`#board .square-${second.uci.slice(0, 2)}`).addClass('highlight-second-move');
-      $(`#board .square-${second.uci.slice(2, 4)}`).addClass('highlight-second-move');
+    if (second && second.move.length >= 4) {
+      $(`#board .square-${second.move.slice(0, 2)}`).addClass('highlight-second-move');
+      $(`#board .square-${second.move.slice(2, 4)}`).addClass('highlight-second-move');
     }
-    if (first && first.uci.length >= 4) {
-      $(`#board .square-${first.uci.slice(0, 2)}`).addClass('highlight-best-move');
-      $(`#board .square-${first.uci.slice(2, 4)}`).addClass('highlight-best-move');
+    if (first && first.move.length >= 4) {
+      $(`#board .square-${first.move.slice(0, 2)}`).addClass('highlight-best-move');
+      $(`#board .square-${first.move.slice(2, 4)}`).addClass('highlight-best-move');
     }
   }
 
@@ -1101,17 +977,67 @@
     applySuggestionHighlights();
   }
 
-  window.clearSuggestions = function () {
-    window.bestMovesList = [];
+  function clearSuggestions() {
+    bestMovesList = [];
     document.getElementById('sug-1-move').textContent = '--';
     document.getElementById('sug-1-score').textContent = '--';
     document.getElementById('sug-2-move').textContent = '--';
     document.getElementById('sug-2-score').textContent = '--';
     $('#board .square-55d63').removeClass('highlight-best-move highlight-second-move');
-  };
+  }
 
   /* ===================================================================
-     6. تهيئة الرقعة والتفاعل بالنقر (Mobile Tap-to-Move)
+     6. تشغيل التحليل الصامت ونقلة المحرك
+     =================================================================== */
+  function triggerSilentAnalysis() {
+    if (!stockfish || !engineReady || isGameOver || gameMode === 'editor') return;
+    stopEngineSearch();
+    clearSuggestions();
+    currentSearchMode = 'analysis';
+    isEngineThinking = false;
+    document.getElementById('engine-status').textContent = 'يحلل...';
+
+    stockfish.postMessage('setoption name MultiPV value 2');
+    stockfish.postMessage('position fen ' + game.fen());
+    stockfish.postMessage('go depth 12');
+  }
+
+  function makeStockfishMove() {
+    if (!stockfish || !engineReady || isGameOver) return;
+    stopEngineSearch();
+    clearSuggestions();
+    currentSearchMode = 'play';
+    isEngineThinking = true;
+    document.getElementById('engine-status').textContent = 'يفكر...';
+
+    stockfish.postMessage('setoption name MultiPV value 1');
+    stockfish.postMessage('setoption name Skill Level value ' + skillLevel);
+    stockfish.postMessage('position fen ' + game.fen());
+
+    if (baseTimeSeconds > 0 && gameMode === 'engine') {
+      const wtime = Math.max(1000, whiteTime * 1000);
+      const btime = Math.max(1000, blackTime * 1000);
+      stockfish.postMessage(`go wtime ${wtime} btime ${btime}`);
+    } else if (skillLevel === 20) {
+      stockfish.postMessage('go movetime 3000');
+    } else {
+      stockfish.postMessage('go depth 10');
+    }
+  }
+
+  function executeEngineMove(uciMove) {
+    const from = uciMove.slice(0, 2);
+    const to = uciMove.slice(2, 4);
+    const promotion = uciMove[4] || 'q';
+
+    const moveObj = game.move({ from, to, promotion });
+    if (moveObj) {
+      onMoveCompleted(moveObj);
+    }
+  }
+
+  /* ===================================================================
+     7. تهيئة الرقعة والتفاعل بالنقر (Mobile Tap-to-Move)
      =================================================================== */
   function initBoard() {
     board = Chessboard('board', {
@@ -1132,22 +1058,22 @@
   }
 
   function handleSquareClick(square) {
-    if (window.gameMode === 'editor') {
+    if (gameMode === 'editor') {
       handleEditorSquareClick(square);
       return;
     }
 
-    if (window.isGameOver) return;
+    if (isGameOver) return;
 
     if (currentMoveIndex !== fullHistoryObjects.length - 1) {
       jumpToMove(fullHistoryObjects.length - 1);
     }
 
-    if ((window.gameMode === 'engine' || window.gameMode === 'custom_play_stockfish') && window.game.turn() !== window.playerColor) {
+    if ((gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor) {
       return;
     }
 
-    const piece = window.game.get(square);
+    const piece = game.get(square);
 
     if (selectedSquare) {
       if (selectedSquare === square) {
@@ -1156,30 +1082,30 @@
         return;
       }
 
-      const moves = window.game.moves({ square: selectedSquare, verbose: true });
+      const moves = game.moves({ square: selectedSquare, verbose: true });
       const targetMove = moves.find(m => m.to === square);
 
       if (targetMove) {
         if (targetMove.flags.includes('p')) {
-          openPromotionModal(selectedSquare, square, window.game.turn());
+          openPromotionModal(selectedSquare, square, game.turn());
           return;
         }
-        const executed = window.game.move({ from: selectedSquare, to: square });
+        const executed = game.move({ from: selectedSquare, to: square });
         clearSelectionHighlights();
         selectedSquare = null;
         if (executed) {
-          window.onMoveCompleted(executed);
+          onMoveCompleted(executed);
         }
         return;
       }
     }
 
-    if (piece && piece.color === window.game.turn()) {
+    if (piece && piece.color === game.turn()) {
       clearSelectionHighlights();
       selectedSquare = square;
       $(`#board .square-${square}`).addClass('highlight-selected');
 
-      const legalMoves = window.game.moves({ square: square, verbose: true });
+      const legalMoves = game.moves({ square: square, verbose: true });
       legalMoves.forEach(m => {
         if (m.captured) {
           $(`#board .square-${m.to}`).addClass('highlight-hint-capture');
@@ -1206,7 +1132,7 @@
   }
 
   /* ===================================================================
-     7. نافذة ترقية البيدق
+     8. نافذة ترقية البيدق
      =================================================================== */
   function openPromotionModal(from, to, color) {
     pendingPromotion = { from, to };
@@ -1230,7 +1156,7 @@
     document.getElementById('promo-modal').classList.remove('show');
     if (!pendingPromotion) return;
 
-    const executed = window.game.move({
+    const executed = game.move({
       from: pendingPromotion.from,
       to: pendingPromotion.to,
       promotion: promoPiece
@@ -1241,15 +1167,15 @@
     selectedSquare = null;
 
     if (executed) {
-      window.onMoveCompleted(executed);
+      onMoveCompleted(executed);
     }
   }
 
   /* ===================================================================
-     8. ما بعد تنفيذ أي نقلة
+     9. ما بعد تنفيذ أي نقلة
      =================================================================== */
-  window.onMoveCompleted = function (moveObj) {
-    board.position(window.game.fen(), false);
+  function onMoveCompleted(moveObj) {
+    board.position(game.fen(), false);
     playMoveSound(Boolean(moveObj.captured));
     highlightLastMove(moveObj.from, moveObj.to);
 
@@ -1260,15 +1186,15 @@
 
     if (checkGameOver()) return;
 
-    if ((window.gameMode === 'engine' || window.gameMode === 'custom_play_stockfish') && window.game.turn() !== window.playerColor) {
-      window.makeStockfishMove();
+    if ((gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor) {
+      makeStockfishMove();
     } else {
-      window.triggerSilentAnalysis();
+      triggerSilentAnalysis();
     }
-  };
+  }
 
   /* ===================================================================
-     9. سجل النقلات والتنقل بين المواقف
+     10. سجل النقلات والتنقل بين المواقف
      =================================================================== */
   function renderMoveHistory() {
     const tbody = document.getElementById('history-tbody');
@@ -1297,45 +1223,46 @@
 
   function jumpToMove(idx) {
     if (idx < 0 || idx >= fullHistoryObjects.length) return;
-    window.stopEngineSearch();
+    stopEngineSearch();
     clearSelectionHighlights();
     selectedSquare = null;
 
-    const startFen = window.game.header()['FEN'];
+    const startFen = game.header()['FEN'];
     const tempGame = startFen ? new Chess(startFen) : new Chess();
 
     for (let i = 0; i <= idx; i++) {
       tempGame.move(fullHistoryObjects[i]);
     }
 
-    window.game = tempGame;
+    game = tempGame;
     currentMoveIndex = idx;
-    board.position(window.game.fen(), false);
+    board.position(game.fen(), false);
 
     const targetMove = fullHistoryObjects[idx];
     highlightLastMove(targetMove.from, targetMove.to);
     renderMoveHistory();
-    window.triggerSilentAnalysis();
+    triggerSilentAnalysis();
   }
 
   function undoMove() {
-    if (window.gameMode === 'editor' || fullHistoryObjects.length === 0) return;
-    window.stopEngineSearch();
-    window.isGameOver = false;
+    if (gameMode === 'editor' || fullHistoryObjects.length === 0) return;
+    stopEngineSearch();
+    isEngineThinking = false;
+    isGameOver = false;
     clearSelectionHighlights();
     selectedSquare = null;
 
-    const stepsToUndo = (window.gameMode === 'engine' || window.gameMode === 'custom_play_stockfish') && window.game.turn() === window.playerColor && fullHistoryObjects.length >= 2 ? 2 : 1;
+    const stepsToUndo = (gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() === playerColor && fullHistoryObjects.length >= 2 ? 2 : 1;
 
     for (let s = 0; s < stepsToUndo; s++) {
       if (fullHistoryObjects.length > 0) {
-        window.game.undo();
+        game.undo();
         fullHistoryObjects.pop();
       }
     }
 
     currentMoveIndex = fullHistoryObjects.length - 1;
-    board.position(window.game.fen(), false);
+    board.position(game.fen(), false);
 
     if (currentMoveIndex >= 0) {
       const last = fullHistoryObjects[currentMoveIndex];
@@ -1346,14 +1273,15 @@
 
     renderMoveHistory();
     updatePlayersUI();
-    window.triggerSilentAnalysis();
+    triggerSilentAnalysis();
   }
 
   /* ===================================================================
-     10. إدارة التبويبات والأوضاع
+     11. إدارة التبويبات والأوضاع
      =================================================================== */
   function switchTab(tab) {
-    window.stopEngineSearch();
+    stopEngineSearch();
+    isEngineThinking = false;
     clearSelectionHighlights();
     selectedSquare = null;
 
@@ -1366,39 +1294,40 @@
     document.getElementById('panel-editor').classList.remove('visible');
 
     if (tab === 'engine' || tab === 'friend') {
-      window.gameMode = tab;
+      gameMode = tab;
       document.getElementById('panel-play-settings').classList.add('visible');
       document.getElementById('difficulty-row').style.display = tab === 'engine' ? 'flex' : 'none';
       startNewConfiguredGame();
     } else if (tab === 'pgn') {
-      window.gameMode = 'import';
+      gameMode = 'import';
       document.getElementById('panel-pgn').classList.add('visible');
       updatePlayersUI();
     } else if (tab === 'editor') {
-      window.gameMode = 'editor';
+      gameMode = 'editor';
       document.getElementById('panel-editor').classList.add('visible');
-      window.clearSuggestions();
+      clearSuggestions();
       updatePlayersUI();
     }
   }
 
   function startNewConfiguredGame() {
-    window.stopEngineSearch();
+    stopEngineSearch();
     clearInterval(clockInterval);
-    window.isGameOver = false;
+    isEngineThinking = false;
+    isGameOver = false;
     clearSelectionHighlights();
-    window.clearSuggestions();
+    clearSuggestions();
     selectedSquare = null;
 
-    window.skillLevel = parseInt(document.getElementById('select-skill').value, 10);
+    skillLevel = parseInt(document.getElementById('select-skill').value, 10);
     baseTimeSeconds = parseInt(document.getElementById('select-time').value, 10);
     whiteTime = baseTimeSeconds;
     blackTime = baseTimeSeconds;
 
-    window.game = new Chess();
+    game = new Chess();
     fullHistoryObjects = [];
     currentMoveIndex = -1;
-    window.playerColor = 'w';
+    playerColor = 'w';
     boardOrientation = 'white';
 
     board.orientation(boardOrientation);
@@ -1407,15 +1336,15 @@
     renderMoveHistory();
     updatePlayersUI();
     startClockTimer();
-    window.triggerSilentAnalysis();
+    triggerSilentAnalysis();
   }
 
   function resetCurrentGame() {
-    if (window.gameMode === 'editor') {
+    if (gameMode === 'editor') {
       editorStartPos();
       return;
     }
-    if (window.gameMode === 'import') {
+    if (gameMode === 'import') {
       switchTab('engine');
       return;
     }
@@ -1429,7 +1358,7 @@
   }
 
   /* ===================================================================
-     11. الساعات وعرض بيانات اللاعبين
+     12. الساعات وعرض بيانات اللاعبين
      =================================================================== */
   function formatTime(sec) {
     const s = Math.max(0, sec);
@@ -1444,7 +1373,7 @@
     const topClock = document.getElementById('top-clock');
     const bottomClock = document.getElementById('bottom-clock');
 
-    if (window.gameMode === 'import' || window.gameMode === 'editor') {
+    if (gameMode === 'import' || gameMode === 'editor') {
       topBar.classList.add('hidden');
       bottomBar.classList.add('hidden');
       return;
@@ -1454,8 +1383,8 @@
     bottomBar.classList.remove('hidden');
 
     const hideClocks =
-      window.gameMode === 'custom_play_stockfish' ||
-      window.gameMode === 'custom_play_friend' ||
+      gameMode === 'custom_play_stockfish' ||
+      gameMode === 'custom_play_friend' ||
       baseTimeSeconds === 0;
 
     if (hideClocks) {
@@ -1470,9 +1399,9 @@
     const topColor = isFlipped ? 'w' : 'b';
     const bottomColor = isFlipped ? 'b' : 'w';
 
-    if (window.gameMode === 'engine' || window.gameMode === 'custom_play_stockfish') {
-      document.getElementById('top-player-name').textContent = topColor === window.playerColor ? 'أنت' : 'js-chess-engine';
-      document.getElementById('bottom-player-name').textContent = bottomColor === window.playerColor ? 'أنت' : 'js-chess-engine';
+    if (gameMode === 'engine' || gameMode === 'custom_play_stockfish') {
+      document.getElementById('top-player-name').textContent = topColor === playerColor ? 'أنت' : 'Stockfish';
+      document.getElementById('bottom-player-name').textContent = bottomColor === playerColor ? 'أنت' : 'Stockfish';
     } else {
       document.getElementById('top-player-name').textContent = topColor === 'w' ? 'الأبيض' : 'الأسود';
       document.getElementById('bottom-player-name').textContent = bottomColor === 'w' ? 'الأبيض' : 'الأسود';
@@ -1481,7 +1410,7 @@
     topClock.textContent = formatTime(topColor === 'w' ? whiteTime : blackTime);
     bottomClock.textContent = formatTime(bottomColor === 'w' ? whiteTime : blackTime);
 
-    const turn = window.game.turn();
+    const turn = game.turn();
     topClock.classList.toggle('active-clock', turn === topColor);
     bottomClock.classList.toggle('active-clock', turn === bottomColor);
     document.getElementById('top-dot').classList.toggle('active', turn === topColor);
@@ -1492,15 +1421,15 @@
 
   function startClockTimer() {
     clearInterval(clockInterval);
-    if (baseTimeSeconds === 0 || (window.gameMode !== 'engine' && window.gameMode !== 'friend')) return;
+    if (baseTimeSeconds === 0 || (gameMode !== 'engine' && gameMode !== 'friend')) return;
 
     clockInterval = setInterval(() => {
-      if (window.isGameOver) {
+      if (isGameOver) {
         clearInterval(clockInterval);
         return;
       }
 
-      if (window.game.turn() === 'w') {
+      if (game.turn() === 'w') {
         whiteTime--;
         if (whiteTime <= 0) {
           whiteTime = 0;
@@ -1520,7 +1449,7 @@
   }
 
   /* ===================================================================
-     12. استيراد PGN
+     13. استيراد PGN
      =================================================================== */
   function importPGN() {
     const pgnText = document.getElementById('pgn-input').value.trim();
@@ -1536,17 +1465,17 @@
       return;
     }
 
-    window.stopEngineSearch();
+    stopEngineSearch();
     clearInterval(clockInterval);
-    window.isGameOver = false;
-    window.gameMode = 'import';
+    isGameOver = false;
+    gameMode = 'import';
 
     const historyVerbose = tempGame.history({ verbose: true });
-    window.game = tempGame;
+    game = tempGame;
     fullHistoryObjects = historyVerbose;
     currentMoveIndex = fullHistoryObjects.length - 1;
 
-    board.position(window.game.fen(), false);
+    board.position(game.fen(), false);
     if (currentMoveIndex >= 0) {
       const last = fullHistoryObjects[currentMoveIndex];
       highlightLastMove(last.from, last.to);
@@ -1554,11 +1483,11 @@
 
     renderMoveHistory();
     updatePlayersUI();
-    window.triggerSilentAnalysis();
+    triggerSilentAnalysis();
   }
 
   /* ===================================================================
-     13. محرر تصميم الموقف (Board Editor)
+     14. محرر تصميم الموقف (Board Editor)
      =================================================================== */
   function initEditorPalette() {
     const tools = [
@@ -1635,11 +1564,11 @@
     }
 
     testGame.load(fullFen);
-    window.game = testGame;
-    window.gameMode = targetMode;
-    window.playerColor = turn;
+    game = testGame;
+    gameMode = targetMode;
+    playerColor = turn;
     boardOrientation = turn === 'w' ? 'white' : 'black';
-    window.isGameOver = false;
+    isGameOver = false;
     fullHistoryObjects = [];
     currentMoveIndex = -1;
 
@@ -1647,25 +1576,25 @@
     document.querySelectorAll('.top-nav .btn').forEach(b => b.classList.remove('active-tab'));
 
     board.orientation(boardOrientation);
-    board.position(window.game.fen(), false);
+    board.position(game.fen(), false);
     highlightLastMove(null, null);
     renderMoveHistory();
     updatePlayersUI();
-    window.triggerSilentAnalysis();
+    triggerSilentAnalysis();
   }
 
   /* ===================================================================
-     14. نهاية المباراة ونسخ PGN
+     15. نهاية المباراة ونسخ PGN
      =================================================================== */
   function checkGameOver() {
-    if (window.game.in_checkmate()) {
-      const winnerColor = window.game.turn() === 'w' ? 'b' : 'w';
+    if (game.in_checkmate()) {
+      const winnerColor = game.turn() === 'w' ? 'b' : 'w';
       let msg = '';
 
-      if (window.gameMode === 'engine' || window.gameMode === 'custom_play_stockfish') {
-        msg = winnerColor === window.playerColor
+      if (gameMode === 'engine' || gameMode === 'custom_play_stockfish') {
+        msg = winnerColor === playerColor
           ? '🎉 تهانينا! لقد هزمت المحرك بكش مات!'
-          : '🤖 فاز المحرك بكش مات!';
+          : '🤖 فاز ستوكفيش بكش مات!';
       } else {
         msg = winnerColor === 'w'
           ? '🏆 فاز الأبيض بكش مات!'
@@ -1675,7 +1604,7 @@
       return true;
     }
 
-    if (window.game.in_draw() || window.game.in_stalemate() || window.game.in_threefold_repetition() || window.game.insufficient_material()) {
+    if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() || game.insufficient_material()) {
       triggerGameOver('🤝 انتهت المباراة بالتعادل!');
       return true;
     }
@@ -1684,8 +1613,8 @@
   }
 
   function triggerGameOver(message) {
-    window.isGameOver = true;
-    window.stopEngineSearch();
+    isGameOver = true;
+    stopEngineSearch();
     clearInterval(clockInterval);
     document.getElementById('gameover-message').textContent = message;
     document.getElementById('gameover-modal').classList.add('show');
@@ -1696,7 +1625,7 @@
   }
 
   function copyPGN() {
-    const pgn = window.game.pgn() || fullHistoryObjects.map(m => m.san).join(' ');
+    const pgn = game.pgn() || fullHistoryObjects.map(m => m.san).join(' ');
     if (!pgn) {
       alert('لا توجد نقلات لنسخها بعد.');
       return;
@@ -1729,7 +1658,7 @@
   }
 
   /* ===================================================================
-     15. اختصارات لوحة المفاتيح
+     16. اختصارات لوحة المفاتيح
      =================================================================== */
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
@@ -1750,11 +1679,12 @@
   });
 
   /* ===================================================================
-     16. نقطة الانطلاق عند تحميل الصفحة
+     17. نقطة الانطلاق عند تحميل الصفحة
      =================================================================== */
   $(document).ready(function () {
     initBoard();
     initEditorPalette();
+    initStockfish();
     updatePlayersUI();
     startClockTimer();
   });
