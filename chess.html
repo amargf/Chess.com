@@ -1,0 +1,1716 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>تطبيق الشطرنج الذكي | Stockfish 19</title>
+
+  <!-- المكتبات الخارجية (CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css" />
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+
+  <style>
+    /* =================================================================
+       1. الإعدادات العامة والتصميم البصري (Chess.com Dark Theme)
+       ================================================================= */
+    * {
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #262522;
+      color: #f0f0f0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      font-size: 16px;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    input, textarea, select {
+      -webkit-user-select: text;
+      user-select: text;
+      font-family: inherit;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 270px;
+      padding: 6px 4px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    /* =================================================================
+       2. الشريط العلوي والتبويبات
+       ================================================================= */
+    .top-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      background: #312e2b;
+      padding: 4px;
+      border-radius: 5px;
+    }
+
+    .btn {
+      background: #45423e;
+      color: #e5e5e5;
+      border: none;
+      border-radius: 4px;
+      padding: 4px 5px;
+      font-size: 0.62rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      flex: 1 1 auto;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn.active-tab {
+      background: #81b64c;
+      color: #ffffff;
+    }
+
+    .btn-green {
+      background: #81b64c;
+      color: #ffffff;
+    }
+
+    .btn-red {
+      background: #b23b3b;
+      color: #ffffff;
+    }
+
+    .btn-blue {
+      background: #2b5c8f;
+      color: #ffffff;
+    }
+
+    .btn-gold {
+      background: #dbaf39;
+      color: #111111;
+    }
+
+    /* =================================================================
+       3. لوحات الإعدادات / PGN / محرر الموقف
+       ================================================================= */
+    .panel {
+      background: #312e2b;
+      border-radius: 5px;
+      padding: 6px;
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.65rem;
+    }
+
+    .panel.visible {
+      display: flex;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .setting-row label {
+      color: #ccc;
+      font-size: 0.62rem;
+      white-space: nowrap;
+    }
+
+    .setting-row select {
+      background: #262522;
+      color: #fff;
+      border: 1px solid #45423e;
+      border-radius: 4px;
+      padding: 3px 4px;
+      font-size: 0.62rem;
+      flex: 1;
+      outline: none;
+    }
+
+    .pgn-textarea {
+      width: 100%;
+      height: 58px;
+      background: #262522;
+      color: #e0e0e0;
+      border: 1px solid #45423e;
+      border-radius: 4px;
+      padding: 4px;
+      font-size: 0.6rem;
+      resize: none;
+      direction: ltr;
+    }
+
+    /* محرر الموقف (Palette) */
+    .editor-palette {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+      background: #262522;
+      padding: 3px;
+      border-radius: 4px;
+    }
+
+    .palette-item {
+      aspect-ratio: 1 / 1;
+      background: #3a3734;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 1px;
+      font-size: 0.75rem;
+    }
+
+    .palette-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .palette-item.selected {
+      border-color: #dbaf39;
+      background: #4f4a42;
+    }
+
+    /* =================================================================
+       4. شريط التقييم + أشرطة اللاعبين والساعة
+       ================================================================= */
+    .eval-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: #312e2b;
+      padding: 3px 5px;
+      border-radius: 4px;
+    }
+
+    .eval-bar-bg {
+      flex: 1;
+      height: 7px;
+      background: #1a1917;
+      border-radius: 3px;
+      overflow: hidden;
+      direction: ltr;
+    }
+
+    .eval-bar-fill {
+      height: 100%;
+      width: 50%;
+      background: #f0f0f0;
+      transition: width 0.3s ease;
+    }
+
+    .eval-text {
+      font-family: monospace;
+      font-size: 0.6rem;
+      color: #dbaf39;
+      min-width: 36px;
+      text-align: center;
+      direction: ltr;
+    }
+
+    .player-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #312e2b;
+      padding: 4px 6px;
+      border-radius: 4px;
+      font-size: 0.68rem;
+    }
+
+    .player-bar.hidden {
+      display: none !important;
+    }
+
+    .player-info {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 600;
+      color: #e2e2e2;
+    }
+
+    .player-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #555;
+    }
+
+    .player-dot.active {
+      background: #81b64c;
+      box-shadow: 0 0 4px #81b64c;
+    }
+
+    .clock-box {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 0.72rem;
+      font-weight: bold;
+      background: #262522;
+      color: #a8a8a8;
+      padding: 2px 6px;
+      border-radius: 3px;
+      direction: ltr;
+    }
+
+    .clock-box.active-clock {
+      background: #dbaf39;
+      color: #000000;
+    }
+
+    .clock-box.hidden {
+      display: none !important;
+    }
+
+    /* =================================================================
+       5. الرقعة وتأثيرات التظليل (Board & Highlights)
+       ================================================================= */
+    .board-wrapper {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      position: relative;
+      border-radius: 4px;
+      overflow: hidden;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+      direction: ltr;
+    }
+
+    #board {
+      width: 100%;
+      height: 100%;
+    }
+
+    .white-1e1d7 {
+      background-color: #eeeed2 !important;
+      color: #769656 !important;
+    }
+
+    .black-3c85d {
+      background-color: #769656 !important;
+      color: #eeeed2 !important;
+    }
+
+    .highlight-selected {
+      box-shadow: inset 0 0 0 3px rgba(43, 92, 143, 0.95) !important;
+      background-color: rgba(52, 152, 219, 0.42) !important;
+    }
+
+    .highlight-last-move {
+      background-color: rgba(246, 246, 105, 0.48) !important;
+    }
+
+    .highlight-hint {
+      position: relative;
+    }
+    .highlight-hint::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 28%;
+      height: 28%;
+      transform: translate(-50%, -50%);
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .highlight-hint-capture {
+      box-shadow: inset 0 0 0 3px rgba(210, 50, 50, 0.85) !important;
+    }
+
+    .highlight-best-move {
+      box-shadow: inset 0 0 0 3px rgba(46, 204, 113, 0.9) !important;
+    }
+
+    .highlight-second-move {
+      box-shadow: inset 0 0 0 3px rgba(219, 175, 57, 0.85) !important;
+    }
+
+    /* =================================================================
+       6. لوحة اقتراحات المحرك (MultiPV Suggestions)
+       ================================================================= */
+    .suggestions-panel {
+      background: #312e2b;
+      border-radius: 5px;
+      padding: 5px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.62rem;
+    }
+
+    .suggestions-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #45423e;
+      padding-bottom: 3px;
+      color: #dbaf39;
+      font-weight: bold;
+    }
+
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      color: #dcdcdc;
+      font-weight: normal;
+      font-size: 0.58rem;
+    }
+
+    .toggle-label input {
+      margin: 0;
+      accent-color: #81b64c;
+    }
+
+    .suggestion-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #262522;
+      padding: 3px 5px;
+      border-radius: 3px;
+    }
+
+    .sug-move {
+      font-family: monospace;
+      font-weight: bold;
+      direction: ltr;
+      color: #fff;
+    }
+
+    .sug-score {
+      font-family: monospace;
+      font-size: 0.58rem;
+      padding: 1px 4px;
+      border-radius: 2px;
+      background: #3a3734;
+      color: #81b64c;
+      direction: ltr;
+    }
+
+    /* =================================================================
+       7. سجل النقلات (Move History Table)
+       ================================================================= */
+    .history-panel {
+      background: #312e2b;
+      border-radius: 5px;
+      padding: 5px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .history-scroll {
+      max-height: 105px;
+      overflow-y: auto;
+      background: #262522;
+      border-radius: 3px;
+    }
+
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.62rem;
+      text-align: center;
+    }
+
+    .history-table th {
+      background: #3a3734;
+      color: #bbb;
+      padding: 3px;
+      position: sticky;
+      top: 0;
+      font-size: 0.58rem;
+    }
+
+    .history-table td {
+      padding: 3px 2px;
+      border-bottom: 1px solid #312e2b;
+    }
+
+    .move-num {
+      color: #81b64c;
+      font-weight: bold;
+      width: 22%;
+    }
+
+    .move-cell {
+      cursor: pointer;
+      border-radius: 2px;
+      font-family: monospace;
+      direction: ltr;
+      width: 39%;
+    }
+
+    .move-cell:hover {
+      background: #3a3734;
+    }
+
+    .move-cell.current-move {
+      background: #dbaf39 !important;
+      color: #000000 !important;
+      font-weight: bold;
+    }
+
+    /* =================================================================
+       8. النوافذ المنبثقة (Modals: Promotion & Game Over)
+       ================================================================= */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 10px;
+    }
+
+    .modal-overlay.show {
+      display: flex;
+    }
+
+    .modal-card {
+      background: #312e2b;
+      border: 1px solid #45423e;
+      border-radius: 8px;
+      width: 100%;
+      max-width: 245px;
+      padding: 12px;
+      position: relative;
+      text-align: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 6px;
+      left: 8px;
+      background: transparent;
+      border: none;
+      color: #aaa;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .modal-title {
+      font-size: 0.8rem;
+      font-weight: bold;
+      color: #dbaf39;
+      margin: 0;
+    }
+
+    .modal-msg {
+      font-size: 0.68rem;
+      color: #e8e8e8;
+      margin: 0;
+      line-height: 1.4;
+    }
+
+    .promo-choices {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+
+    .promo-btn {
+      background: #45423e;
+      border: 1px solid #666;
+      border-radius: 5px;
+      padding: 4px;
+      cursor: pointer;
+      aspect-ratio: 1 / 1;
+    }
+
+    .promo-btn img {
+      width: 100%;
+      height: 100%;
+    }
+
+    .status-badge {
+      font-size: 0.56rem;
+      color: #999;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-container">
+
+  <!-- الشريط العلوي للتنقل والتحكم -->
+  <div class="top-nav">
+    <button class="btn active-tab" id="tab-engine" onclick="switchTab('engine')">ضد المحرك</button>
+    <button class="btn" id="tab-friend" onclick="switchTab('friend')">ضد صديق</button>
+    <button class="btn" id="tab-pgn" onclick="switchTab('pgn')">PGN 📥</button>
+    <button class="btn" id="tab-editor" onclick="switchTab('editor')">تصميم</button>
+    <button class="btn btn-blue" onclick="undoMove()">↩️ تراجع</button>
+    <button class="btn btn-red" onclick="resetCurrentGame()">🔄 جديدة</button>
+    <button class="btn" onclick="flipBoard()" title="قلب الرقعة">🔄</button>
+  </div>
+
+  <!-- لوحة إعدادات اللعب (ضد المحرك / ضد صديق) -->
+  <div class="panel visible" id="panel-play-settings">
+    <div class="setting-row" id="difficulty-row">
+      <label>الصعوبة:</label>
+      <select id="select-skill">
+        <option value="0">سهل 🟢</option>
+        <option value="10" selected>متوسط 🟡</option>
+        <option value="20">محترف (لا يهزم) 🔴</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label>الوقت:</label>
+      <select id="select-time">
+        <option value="0">بدون وقت ♾️</option>
+        <option value="180">3 دقائق</option>
+        <option value="300" selected>5 دقائق</option>
+        <option value="600">10 دقائق</option>
+      </select>
+    </div>
+    <button class="btn btn-green" onclick="startNewConfiguredGame()">🏁 ابدأ اللعب الآن</button>
+  </div>
+
+  <!-- لوحة استيراد PGN -->
+  <div class="panel" id="panel-pgn">
+    <textarea id="pgn-input" class="pgn-textarea" placeholder="الصق نص PGN هنا... مثال: 1. e4 e5 2. Nf3 Nc6"></textarea>
+    <button class="btn btn-gold" onclick="importPGN()">📊 ابدأ التحليل الفوري</button>
+  </div>
+
+  <!-- لوحة تصميم الموقف (Board Editor) -->
+  <div class="panel" id="panel-editor">
+    <div class="editor-palette" id="editor-palette"></div>
+    <div class="setting-row">
+      <label>النقلة لـ:</label>
+      <select id="editor-turn">
+        <option value="w" selected>الأبيض (White)</option>
+        <option value="b">الأسود (Black)</option>
+      </select>
+      <label>اللعب:</label>
+      <select id="editor-mode">
+        <option value="custom_play_stockfish">ضد المحرك</option>
+        <option value="custom_play_friend">ضد صديق</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <button class="btn" onclick="editorClearAll()">مسح الكل</button>
+      <button class="btn" onclick="editorStartPos()">الوضع الابتدائي</button>
+      <button class="btn btn-green" onclick="startCustomChallenge()">ابدأ التحدي</button>
+    </div>
+  </div>
+
+  <!-- شريط التقييم اللحظي -->
+  <div class="eval-wrapper">
+    <span class="eval-text" id="eval-score">0.0</span>
+    <div class="eval-bar-bg">
+      <div class="eval-bar-fill" id="eval-bar"></div>
+    </div>
+    <span style="font-size:0.55rem; color:#aaa;" id="engine-status">جاري التحميل...</span>
+  </div>
+
+  <!-- شريط اللاعب العلوي (الخصم) -->
+  <div class="player-bar" id="top-player-bar">
+    <div class="player-info">
+      <span class="player-dot" id="top-dot"></span>
+      <span id="top-player-name">Stockfish 19</span>
+    </div>
+    <div class="clock-box" id="top-clock">05:00</div>
+  </div>
+
+  <!-- رقعة الشطرنج -->
+  <div class="board-wrapper">
+    <div id="board"></div>
+  </div>
+
+  <!-- شريط اللاعب السفلي (أنت / صديق) -->
+  <div class="player-bar" id="bottom-player-bar">
+    <div class="player-info">
+      <span class="player-dot active" id="bottom-dot"></span>
+      <span id="bottom-player-name">أنت (الأبيض)</span>
+    </div>
+    <div class="clock-box active-clock" id="bottom-clock">05:00</div>
+  </div>
+
+  <!-- لوحة الاقتراحات (MultiPV 2) -->
+  <div class="suggestions-panel" id="suggestions-panel">
+    <div class="suggestions-header">
+      <span>🧠 اقتراحات المحرك</span>
+      <label class="toggle-label">
+        <input type="checkbox" id="toggle-hints" checked onchange="toggleVisualHints()" />
+        إظهار الاقتراحات
+      </label>
+    </div>
+    <div class="suggestion-row">
+      <span>🥇 الأفضل:</span>
+      <span class="sug-move" id="sug-1-move">--</span>
+      <span class="sug-score" id="sug-1-score">--</span>
+    </div>
+    <div class="suggestion-row">
+      <span>🥈 الثاني:</span>
+      <span class="sug-move" id="sug-2-move">--</span>
+      <span class="sug-score" id="sug-2-score">--</span>
+    </div>
+  </div>
+
+  <!-- سجل النقلات -->
+  <div class="history-panel">
+    <div class="history-scroll" id="history-scroll">
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>الأبيض</th>
+            <th>الأسود</th>
+          </tr>
+        </thead>
+        <tbody id="history-tbody"></tbody>
+      </table>
+    </div>
+    <button class="btn" onclick="copyPGN()">📋 نسخ النص التحليلي (PGN)</button>
+  </div>
+
+  <div class="status-badge" id="game-status-text">دور الأبيض للعب</div>
+</div>
+
+<!-- نافذة ترقية البيدق -->
+<div class="modal-overlay" id="promo-modal">
+  <div class="modal-card">
+    <h3 class="modal-title">اختر قطعة الترقية</h3>
+    <div class="promo-choices" id="promo-choices"></div>
+  </div>
+</div>
+
+<!-- نافذة نهاية المباراة -->
+<div class="modal-overlay" id="gameover-modal">
+  <div class="modal-card">
+    <button class="modal-close" onclick="closeGameOverModal()">✕</button>
+    <h3 class="modal-title">انتهت المباراة!</h3>
+    <p class="modal-msg" id="gameover-message">انتهت اللعبة.</p>
+    <button class="btn btn-gold" onclick="copyPGN()">📋 نسخ الـ PGN قبل الإغلاق</button>
+    <button class="btn btn-green" onclick="closeGameOverModal(); resetCurrentGame();">🔄 مباراة جديدة</button>
+  </div>
+</div>
+
+<script>
+  /* ===================================================================
+     1. منع قائمة السياق والتفاعلات غير المرغوبة على الجوال
+     =================================================================== */
+  document.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* ===================================================================
+     2. المتغيرات العامة وحالة التطبيق
+     =================================================================== */
+  const PIECE_THEME = 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png';
+  const STOCKFISH_URL = 'https://cdn.jsdelivr.net/npm/stockfish@19.0.0/src/stockfish-19-lite-single.js';
+  const STOCKFISH_BASE = 'https://cdn.jsdelivr.net/npm/stockfish@19.0.0/src/';
+
+  let game = new Chess();
+  let board = null;
+  let stockfish = null;
+  let engineReady = false;
+
+  // أوضاع اللعب: 'engine' | 'friend' | 'import' | 'editor' | 'custom_play_stockfish' | 'custom_play_friend'
+  let gameMode = 'engine';
+  let playerColor = 'w';
+  let boardOrientation = 'white';
+  let skillLevel = 10;
+  let baseTimeSeconds = 300;
+
+  // حالة الساعات
+  let whiteTime = 300;
+  let blackTime = 300;
+  let clockInterval = null;
+  let isGameOver = false;
+
+  // حالة التفاعل والنقلات
+  let selectedSquare = null;
+  let pendingPromotion = null;
+  let fullHistoryObjects = [];
+  let currentMoveIndex = -1;
+
+  // حالة محرر الموقف
+  let selectedEditorTool = 'wP';
+
+  // حالة محرك Stockfish و MultiPV
+  let currentSearchMode = 'analysis'; // 'analysis' | 'play'
+  let isEngineThinking = false;
+  let bestMovesList = [];
+  const MULTIPV_COUNT = 2;
+
+  /* ===================================================================
+     3. المؤثرات الصوتية عبر Web Audio API (تنشأ عند أول نقرة)
+     =================================================================== */
+  let audioCtx = null;
+
+  function playMoveSound(isCapture) {
+    try {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (!audioCtx) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = isCapture ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(isCapture ? 220 : 440, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(isCapture ? 95 : 180, audioCtx.currentTime + 0.08);
+      gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.09);
+    } catch (e) {}
+  }
+
+  /* ===================================================================
+     4. تهيئة محرك Stockfish 19 Lite Single-Thread WASM (متوافق مع origin 'null')
+     =================================================================== */
+  function normalizeLine(data) {
+    if (typeof data === 'string') return data;
+    if (data instanceof ArrayBuffer) {
+      return new TextDecoder().decode(new Uint8Array(data));
+    }
+    if (data instanceof Uint8Array) {
+      return new TextDecoder().decode(data);
+    }
+    return String(data);
+  }
+
+  function createCrossOriginWorker(scriptUrl, baseUrl) {
+    // إنشاء Blob محلي يحل مسار ملفات .wasm النسبية ثم يستورد السكربت الأصلي
+    const loaderCode = `
+      self.Module = self.Module || {};
+      self.Module.locateFile = function(path) {
+        if (/^https?:\\/\\//i.test(path)) return path;
+        return ${JSON.stringify(baseUrl)} + path;
+      };
+      importScripts(${JSON.stringify(scriptUrl)});
+    `;
+    const blob = new Blob([loaderCode], { type: 'application/javascript' });
+    const blobUrl = URL.createObjectURL(blob);
+    return new Worker(blobUrl);
+  }
+
+  function initStockfish() {
+    try {
+      stockfish = createCrossOriginWorker(STOCKFISH_URL, STOCKFISH_BASE);
+
+      stockfish.onmessage = function (event) {
+        const text = normalizeLine(event.data);
+        const lines = text.split('\n');
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (line) handleEngineLine(line);
+        }
+      };
+
+      stockfish.onerror = function (err) {
+        console.warn('Stockfish Worker Error:', err);
+        document.getElementById('engine-status').textContent = 'خطأ محرك';
+      };
+
+      stockfish.postMessage('uci');
+      stockfish.postMessage('setoption name Threads value 1');
+      stockfish.postMessage('setoption name Hash value 16');
+      stockfish.postMessage('setoption name MultiPV value 2');
+      stockfish.postMessage('ucinewgame');
+      stockfish.postMessage('isready');
+    } catch (e) {
+      console.error('Failed to initialize Stockfish:', e);
+      document.getElementById('engine-status').textContent = 'فشل التهيئة';
+    }
+  }
+
+  function stopEngineSearch() {
+    if (stockfish && engineReady) {
+      stockfish.postMessage('stop');
+    }
+  }
+
+  function handleEngineLine(line) {
+    if (line === 'readyok') {
+      engineReady = true;
+      document.getElementById('engine-status').textContent = 'SF19 جاهز';
+      if (!isGameOver && gameMode !== 'editor') {
+        if ((gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor) {
+          makeStockfishMove();
+        } else {
+          triggerSilentAnalysis();
+        }
+      }
+      return;
+    }
+
+    if (line.startsWith('info') && line.includes('pv') && currentSearchMode === 'analysis') {
+      parseMultiPV(line);
+    }
+
+    if (line.startsWith('bestmove')) {
+      document.getElementById('engine-status').textContent = 'SF19 جاهز';
+      const parts = line.split(/\s+/);
+      const bestMove = parts[1];
+
+      if (currentSearchMode === 'play' && isEngineThinking && bestMove && bestMove !== '(none)') {
+        const isEngineTurn = (gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor;
+        if (isEngineTurn) {
+          isEngineThinking = false;
+          executeEngineMove(bestMove);
+        }
+      }
+    }
+  }
+
+  /* ===================================================================
+     5. تحليل MultiPV وعرض الاقتراحات وشريط التقييم
+     =================================================================== */
+  function parseMultiPV(line) {
+    const mpvMatch = line.match(/multipv\s+(\d+)/);
+    const scoreMatch = line.match(/score\s+(cp|mate)\s+(-?\d+)/);
+    const pvMatch = line.match(/\bpv\s+([a-h][1-8][a-h][1-8][qrbn]?)/);
+
+    if (scoreMatch && pvMatch) {
+      const rank = mpvMatch ? parseInt(mpvMatch[1], 10) : 1;
+      if (rank > MULTIPV_COUNT) return;
+
+      const type = scoreMatch[1];
+      const val = parseInt(scoreMatch[2], 10);
+      const move = pvMatch[1];
+
+      const existingIdx = bestMovesList.findIndex(item => item.rank === rank);
+      const entry = { rank, move, type, val };
+      if (existingIdx >= 0) {
+        bestMovesList[existingIdx] = entry;
+      } else {
+        bestMovesList.push(entry);
+      }
+
+      bestMovesList.sort((a, b) => a.rank - b.rank);
+
+      if (rank === 1) {
+        updateEvalBar(type, val);
+      }
+      renderSuggestions();
+    }
+  }
+
+  function formatScore(type, val) {
+    const turnMultiplier = game.turn() === 'b' ? -1 : 1;
+    if (type === 'mate') {
+      const mateVal = val * turnMultiplier;
+      return `مات في ${Math.abs(mateVal)}`;
+    }
+    const cp = (val * turnMultiplier) / 100;
+    return (cp >= 0 ? '+' : '') + cp.toFixed(1);
+  }
+
+  function formatMoveReadable(uci) {
+    if (!uci || uci.length < 4) return '--';
+    const from = uci.slice(0, 2);
+    const to = uci.slice(2, 4);
+    const promo = uci[4] ? `=${uci[4].toUpperCase()}` : '';
+    return `${from} → ${to}${promo}`;
+  }
+
+  function updateEvalBar(type, val) {
+    const turnMultiplier = game.turn() === 'b' ? -1 : 1;
+    const adjusted = val * turnMultiplier;
+    let whitePercent = 50;
+
+    if (type === 'mate') {
+      whitePercent = adjusted > 0 ? 96 : 4;
+      document.getElementById('eval-score').textContent = `M${Math.abs(adjusted)}`;
+    } else {
+      const pawns = adjusted / 100;
+      document.getElementById('eval-score').textContent = (pawns >= 0 ? '+' : '') + pawns.toFixed(1);
+      whitePercent = 50 + (50 * (2 / (1 + Math.exp(-0.35 * pawns)) - 1));
+      whitePercent = Math.max(5, Math.min(95, whitePercent));
+    }
+    document.getElementById('eval-bar').style.width = `${whitePercent}%`;
+  }
+
+  function renderSuggestions() {
+    const first = bestMovesList.find(m => m.rank === 1);
+    const second = bestMovesList.find(m => m.rank === 2);
+
+    document.getElementById('sug-1-move').textContent = first ? formatMoveReadable(first.move) : '--';
+    document.getElementById('sug-1-score').textContent = first ? formatScore(first.type, first.val) : '--';
+
+    document.getElementById('sug-2-move').textContent = second ? formatMoveReadable(second.move) : '--';
+    document.getElementById('sug-2-score').textContent = second ? formatScore(second.type, second.val) : '--';
+
+    applySuggestionHighlights();
+  }
+
+  function applySuggestionHighlights() {
+    $('#board .square-55d63').removeClass('highlight-best-move highlight-second-move');
+    const showHints = document.getElementById('toggle-hints').checked;
+    if (!showHints || gameMode === 'editor') return;
+
+    const first = bestMovesList.find(m => m.rank === 1);
+    const second = bestMovesList.find(m => m.rank === 2);
+
+    if (second && second.move.length >= 4) {
+      $(`#board .square-${second.move.slice(0, 2)}`).addClass('highlight-second-move');
+      $(`#board .square-${second.move.slice(2, 4)}`).addClass('highlight-second-move');
+    }
+    if (first && first.move.length >= 4) {
+      $(`#board .square-${first.move.slice(0, 2)}`).addClass('highlight-best-move');
+      $(`#board .square-${first.move.slice(2, 4)}`).addClass('highlight-best-move');
+    }
+  }
+
+  function toggleVisualHints() {
+    applySuggestionHighlights();
+  }
+
+  function clearSuggestions() {
+    bestMovesList = [];
+    document.getElementById('sug-1-move').textContent = '--';
+    document.getElementById('sug-1-score').textContent = '--';
+    document.getElementById('sug-2-move').textContent = '--';
+    document.getElementById('sug-2-score').textContent = '--';
+    $('#board .square-55d63').removeClass('highlight-best-move highlight-second-move');
+  }
+
+  /* ===================================================================
+     6. تشغيل التحليل الصامت ونقلة المحرك
+     =================================================================== */
+  function triggerSilentAnalysis() {
+    if (!stockfish || !engineReady || isGameOver || gameMode === 'editor') return;
+    stopEngineSearch();
+    clearSuggestions();
+    currentSearchMode = 'analysis';
+    isEngineThinking = false;
+    document.getElementById('engine-status').textContent = 'يحلل...';
+
+    stockfish.postMessage('setoption name MultiPV value 2');
+    stockfish.postMessage('position fen ' + game.fen());
+    stockfish.postMessage('go depth 12');
+  }
+
+  function makeStockfishMove() {
+    if (!stockfish || !engineReady || isGameOver) return;
+    stopEngineSearch();
+    clearSuggestions();
+    currentSearchMode = 'play';
+    isEngineThinking = true;
+    document.getElementById('engine-status').textContent = 'يفكر...';
+
+    stockfish.postMessage('setoption name MultiPV value 1');
+    stockfish.postMessage('setoption name Skill Level value ' + skillLevel);
+    stockfish.postMessage('position fen ' + game.fen());
+
+    if (baseTimeSeconds > 0 && gameMode === 'engine') {
+      const wtime = Math.max(1000, whiteTime * 1000);
+      const btime = Math.max(1000, blackTime * 1000);
+      stockfish.postMessage(`go wtime ${wtime} btime ${btime}`);
+    } else if (skillLevel === 20) {
+      stockfish.postMessage('go movetime 3000');
+    } else {
+      stockfish.postMessage('go depth 10');
+    }
+  }
+
+  function executeEngineMove(uciMove) {
+    const from = uciMove.slice(0, 2);
+    const to = uciMove.slice(2, 4);
+    const promotion = uciMove[4] || 'q';
+
+    const moveObj = game.move({ from, to, promotion });
+    if (moveObj) {
+      onMoveCompleted(moveObj);
+    }
+  }
+
+  /* ===================================================================
+     7. تهيئة الرقعة والتفاعل بالنقر (Mobile Tap-to-Move)
+     =================================================================== */
+  function initBoard() {
+    board = Chessboard('board', {
+      draggable: false,
+      position: 'start',
+      pieceTheme: PIECE_THEME,
+      orientation: boardOrientation
+    });
+
+    $('#board').on('click', '.square-55d63', function () {
+      const sq = $(this).attr('data-square');
+      if (sq) handleSquareClick(sq);
+    });
+
+    window.addEventListener('resize', () => {
+      if (board) board.resize();
+    });
+  }
+
+  function handleSquareClick(square) {
+    if (gameMode === 'editor') {
+      handleEditorSquareClick(square);
+      return;
+    }
+
+    if (isGameOver) return;
+
+    if (currentMoveIndex !== fullHistoryObjects.length - 1) {
+      jumpToMove(fullHistoryObjects.length - 1);
+    }
+
+    if ((gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor) {
+      return;
+    }
+
+    const piece = game.get(square);
+
+    if (selectedSquare) {
+      if (selectedSquare === square) {
+        clearSelectionHighlights();
+        selectedSquare = null;
+        return;
+      }
+
+      const moves = game.moves({ square: selectedSquare, verbose: true });
+      const targetMove = moves.find(m => m.to === square);
+
+      if (targetMove) {
+        if (targetMove.flags.includes('p')) {
+          openPromotionModal(selectedSquare, square, game.turn());
+          return;
+        }
+        const executed = game.move({ from: selectedSquare, to: square });
+        clearSelectionHighlights();
+        selectedSquare = null;
+        if (executed) {
+          onMoveCompleted(executed);
+        }
+        return;
+      }
+    }
+
+    if (piece && piece.color === game.turn()) {
+      clearSelectionHighlights();
+      selectedSquare = square;
+      $(`#board .square-${square}`).addClass('highlight-selected');
+
+      const legalMoves = game.moves({ square: square, verbose: true });
+      legalMoves.forEach(m => {
+        if (m.captured) {
+          $(`#board .square-${m.to}`).addClass('highlight-hint-capture');
+        } else {
+          $(`#board .square-${m.to}`).addClass('highlight-hint');
+        }
+      });
+    } else {
+      clearSelectionHighlights();
+      selectedSquare = null;
+    }
+  }
+
+  function clearSelectionHighlights() {
+    $('#board .square-55d63').removeClass('highlight-selected highlight-hint highlight-hint-capture');
+  }
+
+  function highlightLastMove(from, to) {
+    $('#board .square-55d63').removeClass('highlight-last-move');
+    if (from && to) {
+      $(`#board .square-${from}`).addClass('highlight-last-move');
+      $(`#board .square-${to}`).addClass('highlight-last-move');
+    }
+  }
+
+  /* ===================================================================
+     8. نافذة ترقية البيدق
+     =================================================================== */
+  function openPromotionModal(from, to, color) {
+    pendingPromotion = { from, to };
+    const choicesDiv = document.getElementById('promo-choices');
+    choicesDiv.innerHTML = '';
+    const pieces = ['q', 'r', 'b', 'n'];
+
+    pieces.forEach(p => {
+      const code = color + p.toUpperCase();
+      const btn = document.createElement('button');
+      btn.className = 'promo-btn';
+      btn.innerHTML = `<img src="${PIECE_THEME.replace('{piece}', code)}" alt="${code}">`;
+      btn.onclick = () => selectPromotionPiece(p);
+      choicesDiv.appendChild(btn);
+    });
+
+    document.getElementById('promo-modal').classList.add('show');
+  }
+
+  function selectPromotionPiece(promoPiece) {
+    document.getElementById('promo-modal').classList.remove('show');
+    if (!pendingPromotion) return;
+
+    const executed = game.move({
+      from: pendingPromotion.from,
+      to: pendingPromotion.to,
+      promotion: promoPiece
+    });
+
+    pendingPromotion = null;
+    clearSelectionHighlights();
+    selectedSquare = null;
+
+    if (executed) {
+      onMoveCompleted(executed);
+    }
+  }
+
+  /* ===================================================================
+     9. ما بعد تنفيذ أي نقلة
+     =================================================================== */
+  function onMoveCompleted(moveObj) {
+    board.position(game.fen(), false);
+    playMoveSound(Boolean(moveObj.captured));
+    highlightLastMove(moveObj.from, moveObj.to);
+
+    fullHistoryObjects.push(moveObj);
+    currentMoveIndex = fullHistoryObjects.length - 1;
+    renderMoveHistory();
+    updatePlayersUI();
+
+    if (checkGameOver()) return;
+
+    if ((gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor) {
+      makeStockfishMove();
+    } else {
+      triggerSilentAnalysis();
+    }
+  }
+
+  /* ===================================================================
+     10. سجل النقلات والتنقل بين المواقف
+     =================================================================== */
+  function renderMoveHistory() {
+    const tbody = document.getElementById('history-tbody');
+    tbody.innerHTML = '';
+
+    for (let i = 0; i < fullHistoryObjects.length; i += 2) {
+      const moveNum = Math.floor(i / 2) + 1;
+      const whiteMove = fullHistoryObjects[i];
+      const blackMove = fullHistoryObjects[i + 1];
+
+      const tr = document.createElement('tr');
+      const wActive = i === currentMoveIndex ? 'current-move' : '';
+      const bActive = i + 1 === currentMoveIndex ? 'current-move' : '';
+
+      tr.innerHTML = `
+        <td class="move-num">${moveNum}.</td>
+        <td class="move-cell ${wActive}" data-idx="${i}" onclick="jumpToMove(${i})">${whiteMove.san}</td>
+        <td class="move-cell ${bActive}" data-idx="${i + 1}" ${blackMove ? `onclick="jumpToMove(${i + 1})"` : ''}>${blackMove ? blackMove.san : ''}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    const scrollBox = document.getElementById('history-scroll');
+    scrollBox.scrollTop = scrollBox.scrollHeight;
+  }
+
+  function jumpToMove(idx) {
+    if (idx < 0 || idx >= fullHistoryObjects.length) return;
+    stopEngineSearch();
+    clearSelectionHighlights();
+    selectedSquare = null;
+
+    const startFen = game.header()['FEN'];
+    const tempGame = startFen ? new Chess(startFen) : new Chess();
+
+    for (let i = 0; i <= idx; i++) {
+      tempGame.move(fullHistoryObjects[i]);
+    }
+
+    game = tempGame;
+    currentMoveIndex = idx;
+    board.position(game.fen(), false);
+
+    const targetMove = fullHistoryObjects[idx];
+    highlightLastMove(targetMove.from, targetMove.to);
+    renderMoveHistory();
+    triggerSilentAnalysis();
+  }
+
+  function undoMove() {
+    if (gameMode === 'editor' || fullHistoryObjects.length === 0) return;
+    stopEngineSearch();
+    isEngineThinking = false;
+    isGameOver = false;
+    clearSelectionHighlights();
+    selectedSquare = null;
+
+    const stepsToUndo = (gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() === playerColor && fullHistoryObjects.length >= 2 ? 2 : 1;
+
+    for (let s = 0; s < stepsToUndo; s++) {
+      if (fullHistoryObjects.length > 0) {
+        game.undo();
+        fullHistoryObjects.pop();
+      }
+    }
+
+    currentMoveIndex = fullHistoryObjects.length - 1;
+    board.position(game.fen(), false);
+
+    if (currentMoveIndex >= 0) {
+      const last = fullHistoryObjects[currentMoveIndex];
+      highlightLastMove(last.from, last.to);
+    } else {
+      highlightLastMove(null, null);
+    }
+
+    renderMoveHistory();
+    updatePlayersUI();
+    triggerSilentAnalysis();
+  }
+
+  /* ===================================================================
+     11. إدارة التبويبات والأوضاع
+     =================================================================== */
+  function switchTab(tab) {
+    stopEngineSearch();
+    isEngineThinking = false;
+    clearSelectionHighlights();
+    selectedSquare = null;
+
+    document.querySelectorAll('.top-nav .btn').forEach(b => b.classList.remove('active-tab'));
+    const activeBtn = document.getElementById(`tab-${tab}`);
+    if (activeBtn) activeBtn.classList.add('active-tab');
+
+    document.getElementById('panel-play-settings').classList.remove('visible');
+    document.getElementById('panel-pgn').classList.remove('visible');
+    document.getElementById('panel-editor').classList.remove('visible');
+
+    if (tab === 'engine' || tab === 'friend') {
+      gameMode = tab;
+      document.getElementById('panel-play-settings').classList.add('visible');
+      document.getElementById('difficulty-row').style.display = tab === 'engine' ? 'flex' : 'none';
+      startNewConfiguredGame();
+    } else if (tab === 'pgn') {
+      gameMode = 'import';
+      document.getElementById('panel-pgn').classList.add('visible');
+      updatePlayersUI();
+    } else if (tab === 'editor') {
+      gameMode = 'editor';
+      document.getElementById('panel-editor').classList.add('visible');
+      clearSuggestions();
+      updatePlayersUI();
+    }
+  }
+
+  function startNewConfiguredGame() {
+    stopEngineSearch();
+    clearInterval(clockInterval);
+    isEngineThinking = false;
+    isGameOver = false;
+    clearSelectionHighlights();
+    clearSuggestions();
+    selectedSquare = null;
+
+    skillLevel = parseInt(document.getElementById('select-skill').value, 10);
+    baseTimeSeconds = parseInt(document.getElementById('select-time').value, 10);
+    whiteTime = baseTimeSeconds;
+    blackTime = baseTimeSeconds;
+
+    game = new Chess();
+    fullHistoryObjects = [];
+    currentMoveIndex = -1;
+    playerColor = 'w';
+    boardOrientation = 'white';
+
+    board.orientation(boardOrientation);
+    board.position('start', false);
+    highlightLastMove(null, null);
+    renderMoveHistory();
+    updatePlayersUI();
+    startClockTimer();
+    triggerSilentAnalysis();
+  }
+
+  function resetCurrentGame() {
+    if (gameMode === 'editor') {
+      editorStartPos();
+      return;
+    }
+    if (gameMode === 'import') {
+      switchTab('engine');
+      return;
+    }
+    startNewConfiguredGame();
+  }
+
+  function flipBoard() {
+    boardOrientation = boardOrientation === 'white' ? 'black' : 'white';
+    board.orientation(boardOrientation);
+    applySuggestionHighlights();
+  }
+
+  /* ===================================================================
+     12. الساعات وعرض بيانات اللاعبين
+     =================================================================== */
+  function formatTime(sec) {
+    const s = Math.max(0, sec);
+    const mins = Math.floor(s / 60).toString().padStart(2, '0');
+    const secs = (s % 60).toString().padStart(2, '0');
+    return `${mins}:${secs}`;
+  }
+
+  function updatePlayersUI() {
+    const topBar = document.getElementById('top-player-bar');
+    const bottomBar = document.getElementById('bottom-player-bar');
+    const topClock = document.getElementById('top-clock');
+    const bottomClock = document.getElementById('bottom-clock');
+
+    if (gameMode === 'import' || gameMode === 'editor') {
+      topBar.classList.add('hidden');
+      bottomBar.classList.add('hidden');
+      return;
+    }
+
+    topBar.classList.remove('hidden');
+    bottomBar.classList.remove('hidden');
+
+    const hideClocks =
+      gameMode === 'custom_play_stockfish' ||
+      gameMode === 'custom_play_friend' ||
+      baseTimeSeconds === 0;
+
+    if (hideClocks) {
+      topClock.classList.add('hidden');
+      bottomClock.classList.add('hidden');
+    } else {
+      topClock.classList.remove('hidden');
+      bottomClock.classList.remove('hidden');
+    }
+
+    const isFlipped = boardOrientation === 'black';
+    const topColor = isFlipped ? 'w' : 'b';
+    const bottomColor = isFlipped ? 'b' : 'w';
+
+    if (gameMode === 'engine' || gameMode === 'custom_play_stockfish') {
+      document.getElementById('top-player-name').textContent = topColor === playerColor ? 'أنت' : 'Stockfish 19';
+      document.getElementById('bottom-player-name').textContent = bottomColor === playerColor ? 'أنت' : 'Stockfish 19';
+    } else {
+      document.getElementById('top-player-name').textContent = topColor === 'w' ? 'الأبيض' : 'الأسود';
+      document.getElementById('bottom-player-name').textContent = bottomColor === 'w' ? 'الأبيض' : 'الأسود';
+    }
+
+    topClock.textContent = formatTime(topColor === 'w' ? whiteTime : blackTime);
+    bottomClock.textContent = formatTime(bottomColor === 'w' ? whiteTime : blackTime);
+
+    const turn = game.turn();
+    topClock.classList.toggle('active-clock', turn === topColor);
+    bottomClock.classList.toggle('active-clock', turn === bottomColor);
+    document.getElementById('top-dot').classList.toggle('active', turn === topColor);
+    document.getElementById('bottom-dot').classList.toggle('active', turn === bottomColor);
+
+    document.getElementById('game-status-text').textContent = turn === 'w' ? 'دور الأبيض للعب' : 'دور الأسود للعب';
+  }
+
+  function startClockTimer() {
+    clearInterval(clockInterval);
+    if (baseTimeSeconds === 0 || (gameMode !== 'engine' && gameMode !== 'friend')) return;
+
+    clockInterval = setInterval(() => {
+      if (isGameOver) {
+        clearInterval(clockInterval);
+        return;
+      }
+
+      if (game.turn() === 'w') {
+        whiteTime--;
+        if (whiteTime <= 0) {
+          whiteTime = 0;
+          updatePlayersUI();
+          triggerGameOver('فاز الأسود بانسحاب الوقت ⏱️');
+        }
+      } else {
+        blackTime--;
+        if (blackTime <= 0) {
+          blackTime = 0;
+          updatePlayersUI();
+          triggerGameOver('فاز الأبيض بانسحاب الوقت ⏱️');
+        }
+      }
+      updatePlayersUI();
+    }, 1000);
+  }
+
+  /* ===================================================================
+     13. استيراد PGN
+     =================================================================== */
+  function importPGN() {
+    const pgnText = document.getElementById('pgn-input').value.trim();
+    if (!pgnText) {
+      alert('الرجاء إدخال نص PGN أولاً.');
+      return;
+    }
+
+    const tempGame = new Chess();
+    const loaded = tempGame.load_pgn(pgnText);
+    if (!loaded) {
+      alert('نص PGN غير صالح! تأكد من صحة الصيغة.');
+      return;
+    }
+
+    stopEngineSearch();
+    clearInterval(clockInterval);
+    isGameOver = false;
+    gameMode = 'import';
+
+    const historyVerbose = tempGame.history({ verbose: true });
+    game = tempGame;
+    fullHistoryObjects = historyVerbose;
+    currentMoveIndex = fullHistoryObjects.length - 1;
+
+    board.position(game.fen(), false);
+    if (currentMoveIndex >= 0) {
+      const last = fullHistoryObjects[currentMoveIndex];
+      highlightLastMove(last.from, last.to);
+    }
+
+    renderMoveHistory();
+    updatePlayersUI();
+    triggerSilentAnalysis();
+  }
+
+  /* ===================================================================
+     14. محرر تصميم الموقف (Board Editor)
+     =================================================================== */
+  function initEditorPalette() {
+    const tools = [
+      'wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'clear',
+      'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'
+    ];
+    const container = document.getElementById('editor-palette');
+    container.innerHTML = '';
+
+    tools.forEach(tool => {
+      const div = document.createElement('div');
+      div.className = 'palette-item' + (tool === selectedEditorTool ? ' selected' : '');
+      div.dataset.tool = tool;
+
+      if (tool === 'clear') {
+        div.innerHTML = '🗑️';
+        div.title = 'مسح المربع';
+      } else {
+        div.innerHTML = `<img src="${PIECE_THEME.replace('{piece}', tool)}" alt="${tool}">`;
+      }
+
+      div.onclick = () => {
+        selectedEditorTool = tool;
+        document.querySelectorAll('.palette-item').forEach(el => el.classList.remove('selected'));
+        div.classList.add('selected');
+      };
+      container.appendChild(div);
+    });
+  }
+
+  function handleEditorSquareClick(square) {
+    const pos = board.position();
+    if (selectedEditorTool === 'clear') {
+      delete pos[square];
+    } else {
+      pos[square] = selectedEditorTool;
+    }
+    board.position(pos, false);
+  }
+
+  function editorClearAll() {
+    board.position({}, false);
+  }
+
+  function editorStartPos() {
+    board.position('start', false);
+  }
+
+  function startCustomChallenge() {
+    const posObj = board.position();
+    let wKings = 0;
+    let bKings = 0;
+
+    Object.values(posObj).forEach(p => {
+      if (p === 'wK') wKings++;
+      if (p === 'bK') bKings++;
+    });
+
+    if (wKings !== 1 || bKings !== 1) {
+      alert('يجب أن يحتوي الموقف على ملك واحد بالضبط للأبيض وملك واحد للأسود!');
+      return;
+    }
+
+    const turn = document.getElementById('editor-turn').value;
+    const targetMode = document.getElementById('editor-mode').value;
+    const placementFen = Chessboard.objToFen(posObj);
+    const fullFen = `${placementFen} ${turn} - - 0 1`;
+
+    const testGame = new Chess();
+    const validation = testGame.validate_fen(fullFen);
+    if (!validation.valid) {
+      alert('الموقف غير صالح قانونياً: ' + validation.error);
+      return;
+    }
+
+    testGame.load(fullFen);
+    game = testGame;
+    gameMode = targetMode;
+    playerColor = turn;
+    boardOrientation = turn === 'w' ? 'white' : 'black';
+    isGameOver = false;
+    fullHistoryObjects = [];
+    currentMoveIndex = -1;
+
+    document.getElementById('panel-editor').classList.remove('visible');
+    document.querySelectorAll('.top-nav .btn').forEach(b => b.classList.remove('active-tab'));
+
+    board.orientation(boardOrientation);
+    board.position(game.fen(), false);
+    highlightLastMove(null, null);
+    renderMoveHistory();
+    updatePlayersUI();
+    triggerSilentAnalysis();
+  }
+
+  /* ===================================================================
+     15. نهاية المباراة ونسخ PGN
+     =================================================================== */
+  function checkGameOver() {
+    if (game.in_checkmate()) {
+      const winnerColor = game.turn() === 'w' ? 'b' : 'w';
+      let msg = '';
+
+      if (gameMode === 'engine' || gameMode === 'custom_play_stockfish') {
+        msg = winnerColor === playerColor
+          ? '🎉 تهانينا! لقد هزمت المحرك بكش مات!'
+          : '🤖 فاز ستوكفيش بكش مات!';
+      } else {
+        msg = winnerColor === 'w'
+          ? '🏆 فاز الأبيض بكش مات!'
+          : '🏆 فاز الأسود بكش مات!';
+      }
+      triggerGameOver(msg);
+      return true;
+    }
+
+    if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() || game.insufficient_material()) {
+      triggerGameOver('🤝 انتهت المباراة بالتعادل!');
+      return true;
+    }
+
+    return false;
+  }
+
+  function triggerGameOver(message) {
+    isGameOver = true;
+    stopEngineSearch();
+    clearInterval(clockInterval);
+    document.getElementById('gameover-message').textContent = message;
+    document.getElementById('gameover-modal').classList.add('show');
+  }
+
+  function closeGameOverModal() {
+    document.getElementById('gameover-modal').classList.remove('show');
+  }
+
+  function copyPGN() {
+    const pgn = game.pgn() || fullHistoryObjects.map(m => m.san).join(' ');
+    if (!pgn) {
+      alert('لا توجد نقلات لنسخها بعد.');
+      return;
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(pgn)
+        .then(() => alert('✅ تم نسخ الـ PGN بنجاح!'))
+        .catch(() => fallbackCopyText(pgn));
+    } else {
+      fallbackCopyText(pgn);
+    }
+  }
+
+  function fallbackCopyText(text) {
+    const temp = document.createElement('textarea');
+    temp.value = text;
+    temp.style.position = 'fixed';
+    temp.style.opacity = '0';
+    document.body.appendChild(temp);
+    temp.focus();
+    temp.select();
+    try {
+      document.execCommand('copy');
+      alert('✅ تم نسخ الـ PGN بنجاح!');
+    } catch (e) {
+      alert('تعذر النسخ التلقائي.');
+    }
+    document.body.removeChild(temp);
+  }
+
+  /* ===================================================================
+     16. اختصارات لوحة المفاتيح
+     =================================================================== */
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+
+    if (e.key === 'ArrowLeft') {
+      if (currentMoveIndex > 0) jumpToMove(currentMoveIndex - 1);
+    } else if (e.key === 'ArrowRight') {
+      if (currentMoveIndex < fullHistoryObjects.length - 1) jumpToMove(currentMoveIndex + 1);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undoMove();
+    } else if (e.key.toLowerCase() === 'f') {
+      flipBoard();
+    } else if (e.key === 'Escape') {
+      closeGameOverModal();
+      document.getElementById('promo-modal').classList.remove('show');
+    }
+  });
+
+  /* ===================================================================
+     17. نقطة الانطلاق عند تحميل الصفحة
+     =================================================================== */
+  $(document).ready(function () {
+    initBoard();
+    initEditorPalette();
+    initStockfish();
+    updatePlayersUI();
+    startClockTimer();
+  });
+</script>
+</body>
+</html>
