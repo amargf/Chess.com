@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>تطبيق الشطرنج الذكي | Stockfish</title>
+  <title>تطبيق الشطرنج الذكي | Stockfish 19</title>
 
   <!-- المكتبات الخارجية (CDN) -->
   <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css" />
@@ -645,7 +645,7 @@
   <div class="player-bar" id="top-player-bar">
     <div class="player-info">
       <span class="player-dot" id="top-dot"></span>
-      <span id="top-player-name">Stockfish</span>
+      <span id="top-player-name">Stockfish 19</span>
     </div>
     <div class="clock-box" id="top-clock">05:00</div>
   </div>
@@ -734,13 +734,13 @@
      2. المتغيرات العامة وحالة التطبيق
      =================================================================== */
   const PIECE_THEME = 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png';
-  const STOCKFISH_PRIMARY = 'https://cdn.jsdelivr.net/npm/stockfish@19.0.0/src/stockfish-19-lite-single.js';
-  const STOCKFISH_FALLBACK = 'https://cdn.jsdelivr.net/npm/stockfish@16.0.0/src/stockfish-nnue-16-single.js';
+  const STOCKFISH_URL = 'https://cdn.jsdelivr.net/npm/stockfish@19.0.0/src/stockfish-19-lite-single.js';
 
   let game = new Chess();
   let board = null;
   let stockfish = null;
   let engineReady = false;
+  let retryTimer = null;
 
   // أوضاع اللعب: 'engine' | 'friend' | 'import' | 'editor' | 'custom_play_stockfish' | 'custom_play_friend'
   let gameMode = 'engine';
@@ -799,7 +799,7 @@
   }
 
   /* ===================================================================
-     4. تهيئة محرك Stockfish عبر Blob Worker مع بديل تلقائي
+     4. تهيئة محرك Stockfish 19 Lite Single-Thread WASM
      =================================================================== */
   function normalizeLine(data) {
     if (typeof data === 'string') return data;
@@ -812,71 +812,46 @@
     return String(data);
   }
 
-  async function spawnWorker(url, labelText, onFailCallback) {
+  function initStockfish() {
+    clearTimeout(retryTimer);
     engineReady = false;
-    document.getElementById('engine-status').textContent = labelText;
+    document.getElementById('engine-status').textContent = 'جاري التحميل...';
 
-    let workerUrl = url;
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const code = await res.text();
-      const blob = new Blob([code], { type: 'application/javascript' });
-      workerUrl = URL.createObjectURL(blob);
-    } catch (_) {
-      const importCode = `importScripts(${JSON.stringify(url)});`;
-      const fallbackBlob = new Blob([importCode], { type: 'application/javascript' });
-      workerUrl = URL.createObjectURL(fallbackBlob);
+    if (stockfish) {
+      try { stockfish.terminate(); } catch (_) {}
+      stockfish = null;
     }
 
-    const w = new Worker(workerUrl);
-    let failed = false;
+    try {
+      stockfish = new Worker(STOCKFISH_URL);
 
-    const triggerFail = () => {
-      if (failed) return;
-      failed = true;
-      try { w.terminate(); } catch (_) {}
-      if (typeof onFailCallback === 'function') {
-        onFailCallback();
-      } else {
-        document.getElementById('engine-status').textContent = 'خطأ محرك';
-      }
-    };
+      stockfish.onmessage = function (event) {
+        const text = normalizeLine(event.data);
+        const lines = text.split('\n');
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (line) handleEngineLine(line);
+        }
+      };
 
-    const readyGuard = setTimeout(() => {
-      if (!engineReady) triggerFail();
-    }, 8000);
+      stockfish.onerror = function (err) {
+        console.warn('Stockfish Worker Error:', err);
+        engineReady = false;
+        document.getElementById('engine-status').textContent = 'إعادة محاولة...';
+        retryTimer = setTimeout(initStockfish, 2500);
+      };
 
-    w.onmessage = function (event) {
-      const text = normalizeLine(event.data);
-      const lines = text.split('\n');
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line) continue;
-        if (line === 'readyok') clearTimeout(readyGuard);
-        handleEngineLine(line);
-      }
-    };
-
-    w.onerror = function (err) {
-      clearTimeout(readyGuard);
-      console.warn('Stockfish worker error:', url, err);
-      triggerFail();
-    };
-
-    w.postMessage('uci');
-    w.postMessage('setoption name Threads value 1');
-    w.postMessage('setoption name Hash value 16');
-    w.postMessage('setoption name MultiPV value 2');
-    w.postMessage('ucinewgame');
-    w.postMessage('isready');
-    return w;
-  }
-
-  async function initStockfish() {
-    stockfish = await spawnWorker(STOCKFISH_PRIMARY, 'جاري تحميل SF19...', async () => {
-      stockfish = await spawnWorker(STOCKFISH_FALLBACK, 'جاري تحميل SF16...', null);
-    });
+      stockfish.postMessage('uci');
+      stockfish.postMessage('setoption name Threads value 1');
+      stockfish.postMessage('setoption name Hash value 16');
+      stockfish.postMessage('setoption name MultiPV value 2');
+      stockfish.postMessage('ucinewgame');
+      stockfish.postMessage('isready');
+    } catch (e) {
+      console.error('Failed to initialize Stockfish:', e);
+      document.getElementById('engine-status').textContent = 'فشل التهيئة';
+      retryTimer = setTimeout(initStockfish, 3000);
+    }
   }
 
   function stopEngineSearch() {
@@ -888,7 +863,7 @@
   function handleEngineLine(line) {
     if (line === 'readyok') {
       engineReady = true;
-      document.getElementById('engine-status').textContent = 'SF جاهز';
+      document.getElementById('engine-status').textContent = 'SF19 جاهز';
       if (!isGameOver && gameMode !== 'editor') {
         if ((gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor) {
           makeStockfishMove();
@@ -904,7 +879,7 @@
     }
 
     if (line.startsWith('bestmove')) {
-      document.getElementById('engine-status').textContent = 'SF جاهز';
+      document.getElementById('engine-status').textContent = 'SF19 جاهز';
       const parts = line.split(/\s+/);
       const bestMove = parts[1];
 
@@ -926,8 +901,8 @@
     const scoreMatch = line.match(/score\s+(cp|mate)\s+(-?\d+)/);
     const pvMatch = line.match(/\bpv\s+([a-h][1-8][a-h][1-8][qrbn]?)/);
 
-    if (scoreMatch && pvMatch) {
-      const rank = mpvMatch ? parseInt(mpvMatch[1], 10) : 1;
+    if (mpvMatch && scoreMatch && pvMatch) {
+      const rank = parseInt(mpvMatch[1], 10);
       if (rank > MULTIPV_COUNT) return;
 
       const type = scoreMatch[1];
@@ -1444,8 +1419,8 @@
     const bottomColor = isFlipped ? 'b' : 'w';
 
     if (gameMode === 'engine' || gameMode === 'custom_play_stockfish') {
-      document.getElementById('top-player-name').textContent = topColor === playerColor ? 'أنت' : 'Stockfish';
-      document.getElementById('bottom-player-name').textContent = bottomColor === playerColor ? 'أنت' : 'Stockfish';
+      document.getElementById('top-player-name').textContent = topColor === playerColor ? 'أنت' : 'Stockfish 19';
+      document.getElementById('bottom-player-name').textContent = bottomColor === playerColor ? 'أنت' : 'Stockfish 19';
     } else {
       document.getElementById('top-player-name').textContent = topColor === 'w' ? 'الأبيض' : 'الأسود';
       document.getElementById('bottom-player-name').textContent = bottomColor === 'w' ? 'الأبيض' : 'الأسود';
