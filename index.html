@@ -16,6 +16,7 @@
             -ms-user-select: none !important;
             user-select: none !important;
             -webkit-tap-highlight-color: transparent !important;
+            box-sizing: border-box;
         }
 
         body {
@@ -28,9 +29,8 @@
             justify-content: flex-start; 
             min-height: 100vh;
             margin: 0;
-            padding: 4px;
-            box-sizing: border-box;
-            overflow-y: auto;
+            padding: 8px 6px 24px;
+            overflow-y: auto; 
         }
         
         .container {
@@ -38,25 +38,26 @@
             flex-direction: column;
             align-items: center;
             width: 100%;
-            max-width: 240px; 
+            max-width: 390px; 
             position: relative;
+            gap: 6px;
         }
 
         .mode-selector {
             display: flex;
-            gap: 2px;
-            margin-bottom: 4px;
+            flex-wrap: wrap;
+            gap: 4px;
             width: 100%;
         }
         .mode-btn {
-            flex: 1;
+            flex: 1 1 auto;
             background-color: #45423e;
             color: #ccc;
             border: 1px solid transparent;
-            padding: 5px 1px;
-            font-size: 0.55rem;
+            padding: 8px 6px;
+            font-size: 0.75rem;
             font-weight: bold;
-            border-radius: 4px;
+            border-radius: 5px;
             cursor: pointer;
             text-align: center;
         }
@@ -67,24 +68,22 @@
         .flip-btn {
             background-color: #312e2b;
             color: #dbaf39;
-            flex: 0.25; 
-            font-size: 0.7rem;
+            flex: 0 0 42px; 
+            font-size: 0.9rem;
         }
 
         .config-bar {
             display: flex;
             flex-direction: column;
             width: 100%;
-            gap: 4px;
-            margin-bottom: 4px;
+            gap: 6px;
             background: #312e2b;
-            padding: 4px;
-            border-radius: 5px;
-            box-sizing: border-box;
+            padding: 8px;
+            border-radius: 6px;
         }
         .config-row {
             display: flex;
-            gap: 4px;
+            gap: 6px;
             width: 100%;
         }
         .config-bar select {
@@ -92,9 +91,9 @@
             background: #45423e;
             color: #fff;
             border: 1px solid #555;
-            font-size: 0.65rem;
-            padding: 3px;
-            border-radius: 4px;
+            font-size: 0.8rem;
+            padding: 6px;
+            border-radius: 5px;
             font-weight: bold;
         }
         .start-match-btn {
@@ -102,10 +101,10 @@
             background-color: #81b64c;
             color: white;
             border: none;
-            padding: 5px;
-            font-size: 0.75rem;
+            padding: 9px;
+            font-size: 0.9rem;
             font-weight: bold;
-            border-radius: 4px;
+            border-radius: 5px;
             cursor: pointer;
             text-align: center;
             box-shadow: 0 2px 5px rgba(0,0,0,0.3);
@@ -117,22 +116,19 @@
             justify-content: space-between;
             align-items: center;
             background: #1e1e1c;
-            padding: 3px 6px;
-            border-radius: 4px;
-            font-size: 0.7rem;
-            box-sizing: border-box;
+            padding: 6px 10px;
+            border-radius: 5px;
+            font-size: 0.85rem;
             border: 1px solid #312e2b;
         }
-        .player-tag.top-tag { margin-bottom: 3px; }
-        .player-tag.bottom-tag { margin-top: 3px; }
         
         .mini-clock {
             font-family: monospace;
-            font-size: 0.8rem;
+            font-size: 0.95rem;
             font-weight: bold;
             color: #fff;
-            padding: 1px 5px;
-            border-radius: 3px;
+            padding: 3px 8px;
+            border-radius: 4px;
             background: #312e2b;
         }
         .mini-clock.active-turn {
@@ -142,8 +138,8 @@
 
         #myBoard {
             width: 100%;
-            max-width: 240px; 
-            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            max-width: 390px; 
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
             touch-action: none; 
         }
 
@@ -152,24 +148,21 @@
             flex-direction: column;
             width: 100%;
             background: #312e2b;
-            padding: 5px;
-            border-radius: 5px;
-            margin-top: 4px;
-            box-sizing: border-box;
-            gap: 4px;
+            padding: 8px;
+            border-radius: 6px;
+            gap: 6px;
         }
         .pgn-panel textarea {
             width: 100%;
-            height: 50px;
+            height: 75px;
             background: #1e1e1c;
             color: #fff;
             border: 1px solid #555;
-            border-radius: 4px;
-            padding: 4px;
-            font-size: 0.65rem;
+            border-radius: 5px;
+            padding: 6px;
+            font-size: 0.78rem;
             font-family: monospace;
             resize: none;
-            box-sizing: border-box;
         }
 
         .editor-panel {
@@ -177,117 +170,111 @@
             flex-direction: column;
             width: 100%;
             background: #312e2b;
-            padding: 4px;
-            border-radius: 5px;
-            margin-top: 4px;
-            box-sizing: border-box;
-            gap: 4px;
+            padding: 8px;
+            border-radius: 6px;
+            gap: 6px;
         }
         .piece-palette {
             display: flex;
             justify-content: space-around;
-            margin-bottom: 3px;
             background: #262522;
-            padding: 2px;
-            border-radius: 4px;
+            padding: 4px;
+            border-radius: 5px;
         }
         .palette-piece {
-            width: 24px; height: 24px; cursor: pointer;
+            width: 36px; height: 36px; cursor: pointer;
             border: 1px solid transparent; display: flex; align-items: center; justify-content: center;
+            border-radius: 4px;
         }
-        .palette-piece.selected { border-color: #dbaf39; background: rgba(219, 175, 57, 0.2); }
+        .palette-piece.selected { border-color: #dbaf39; background: rgba(219, 175, 57, 0.25); }
         .palette-piece img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
         
         .editor-controls {
-            display: flex; flex-direction: column; gap: 4px; font-size: 0.60rem;
+            display: flex; flex-direction: column; gap: 6px; font-size: 0.75rem;
         }
         .editor-row {
-            display: flex; gap: 4px; justify-content: space-between; width: 100%;
+            display: flex; gap: 6px; justify-content: space-between; width: 100%;
         }
         .editor-row div {
-            flex: 1; display: flex; flex-direction: column; gap: 1px;
+            flex: 1; display: flex; flex-direction: column; gap: 3px;
         }
-        .editor-controls select { background: #45423e; color: white; border: 1px solid #555; padding: 2px; border-radius: 3px; font-size: 0.55rem; font-weight: bold; }
+        .editor-controls select { background: #45423e; color: white; border: 1px solid #555; padding: 5px; border-radius: 4px; font-size: 0.72rem; font-weight: bold; }
 
         .status-panel {
-            margin-top: 4px;
-            font-size: 0.7rem;
+            font-size: 0.82rem;
             text-align: center;
             width: 100%;
             background: #312e2b;
-            padding: 4px;
-            border-radius: 4px;
-            box-sizing: border-box;
-            color: #b1b1b1;
+            padding: 7px;
+            border-radius: 5px;
+            color: #d4d4d4;
         }
         #evalText {
             display: block;
             font-weight: bold;
             color: #dbaf39;
-            margin-top: 2px;
-            font-size: 0.65rem;
+            margin-top: 4px;
+            font-size: 0.8rem;
         }
 
         .top-moves-panel {
             width: 100%;
             background-color: #312e2b;
-            border-radius: 5px;
-            margin-top: 4px;
-            padding: 4px 5px;
-            box-sizing: border-box;
+            border-radius: 6px;
+            padding: 7px 8px;
             border: 1px solid #45423e;
             display: flex;
             flex-direction: column;
-            gap: 3px;
-            font-size: 0.62rem;
+            gap: 5px;
+            font-size: 0.78rem;
         }
         .top-move-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
             background: #262522;
-            padding: 2px 5px;
-            border-radius: 3px;
+            padding: 5px 8px;
+            border-radius: 4px;
         }
         .top-move-val {
             font-family: monospace;
             font-weight: bold;
             direction: ltr;
             color: #fff;
+            font-size: 0.82rem;
         }
         .top-move-score {
             font-family: monospace;
-            font-size: 0.58rem;
+            font-size: 0.76rem;
             color: #81b64c;
             direction: ltr;
+            font-weight: bold;
         }
 
         .moves-panel {
             width: 100%;
             background-color: #312e2b;
-            border-radius: 5px;
-            margin-top: 4px;
-            padding: 4px;
-            box-sizing: border-box;
+            border-radius: 6px;
+            padding: 7px;
             border: 1px solid #45423e;
             display: flex;
             flex-direction: column;
         }
         .moves-panel h3 {
-            margin: 0 0 3px 0; font-size: 0.7rem; color: #dbaf39; text-align: center;
-            border-bottom: 1px solid #45423e; padding-bottom: 2px;
+            margin: 0 0 5px 0; font-size: 0.82rem; color: #dbaf39; text-align: center;
+            border-bottom: 1px solid #45423e; padding-bottom: 4px;
         }
         .moves-container {
-            height: 75px; overflow-y: auto; font-size: 0.7rem; font-family: monospace;
+            height: 110px; overflow-y: auto; font-size: 0.8rem; font-family: monospace;
         }
         .moves-table { width: 100%; border-collapse: collapse; text-align: center; }
-        .moves-table th { color: #aaa; font-size: 0.60rem; padding: 1px; background-color: #262522; }
-        .moves-table td { padding: 2px 1px; border-bottom: 1px solid #3d3a36; }
+        .moves-table th { color: #aaa; font-size: 0.72rem; padding: 4px; background-color: #262522; }
+        .moves-table td { padding: 4px 2px; border-bottom: 1px solid #3d3a36; }
         
         .clickable-move {
             cursor: pointer;
-            border-radius: 2px;
-            padding: 1px 3px;
+            border-radius: 3px;
+            padding: 2px 5px;
         }
         .clickable-move:hover {
             background-color: #45423e;
@@ -305,50 +292,43 @@
 
         .copy-pgn-btn {
             background-color: #45423e; color: #dbaf39; border: 1px solid #555;
-            padding: 3px; font-size: 0.6rem; font-weight: bold; border-radius: 3px;
-            cursor: pointer; margin-top: 3px; text-align: center;
+            padding: 6px; font-size: 0.76rem; font-weight: bold; border-radius: 4px;
+            cursor: pointer; margin-top: 6px; text-align: center;
         }
 
-        .controls {
-            margin-top: 4px; width: 100%; display: flex; gap: 4px; justify-content: center;
-        }
-        .control-btn {
-            flex: 1; color: white; border: none; padding: 5px 4px;
-            font-size: 0.7rem; font-weight: bold; border-radius: 4px; cursor: pointer;
-        }
-        .restart-btn { background-color: #b23b3b; }
-        .undo-btn { background-color: #2b5c8f; }
+        .restart-btn { background-color: #b23b3b; color: #fff; }
+        .undo-btn { background-color: #2b5c8f; color: #fff; }
 
         .highlight-hint {
             box-shadow: inset 0 0 2px 2px rgba(255, 255, 255, 0.6);
             background-color: rgba(0, 0, 0, 0.25); border-radius: 50%;
-            width: 12px !important; height: 12px !important; margin: 8px auto !important; pointer-events: none; 
+            width: 14px !important; height: 14px !important; margin: 10px auto !important; pointer-events: none; 
         }
-        .highlight-hint-capture { box-shadow: inset 0 0 0 2px rgba(212, 54, 54, 0.6) !important; }
-        .highlight-last-move { box-shadow: inset 0 0 2px 2px rgba(247, 247, 105, 0.8); }
-        .highlight-selected { box-shadow: inset 0 0 2px 2px rgba(52, 152, 219, 0.7) !important; }
-        .highlight-best-move { box-shadow: inset 0 0 3px 3px rgba(46, 204, 113, 0.9) !important; }
-        .highlight-second-move { box-shadow: inset 0 0 3px 3px rgba(219, 175, 57, 0.85) !important; }
+        .highlight-hint-capture { box-shadow: inset 0 0 0 3px rgba(212, 54, 54, 0.7) !important; }
+        .highlight-last-move { box-shadow: inset 0 0 3px 3px rgba(247, 247, 105, 0.85); }
+        .highlight-selected { box-shadow: inset 0 0 3px 3px rgba(52, 152, 219, 0.8) !important; }
+        .highlight-best-move { box-shadow: inset 0 0 4px 4px rgba(46, 204, 113, 0.95) !important; }
+        .highlight-second-move { box-shadow: inset 0 0 4px 4px rgba(219, 175, 57, 0.9) !important; }
 
         .promotion-overlay, .game-over-overlay {
-            display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
             background: rgba(0, 0, 0, 0.85); z-index: 100000; justify-content: center; align-items: center;
         }
         .promotion-box, .game-over-box {
             position: relative; 
-            background: #312e2b; padding: 12px; border-radius: 6px; text-align: center; border: 2px solid #81b64c;
-            display: flex; flex-direction: column; gap: 8px; width: 85%; max-width: 190px;
+            background: #312e2b; padding: 16px; border-radius: 8px; text-align: center; border: 2px solid #81b64c;
+            display: flex; flex-direction: column; gap: 10px; width: 85%; max-width: 260px;
             box-shadow: 0 5px 15px rgba(0,0,0,0.6);
         }
         
         .close-popup-x {
             position: absolute;
-            top: 4px;
-            right: 6px;
+            top: 6px;
+            right: 8px;
             background: none;
             border: none;
             color: #aaa;
-            font-size: 0.9rem;
+            font-size: 1rem;
             font-weight: bold;
             cursor: pointer;
             padding: 0;
@@ -358,16 +338,16 @@
             color: #f44336;
         }
 
-        .promotion-options { display: flex; gap: 5px; justify-content: center; width: 100%; }
+        .promotion-options { display: flex; gap: 8px; justify-content: center; width: 100%; }
         .promo-btn {
-            background: #45423e; border: 1px solid #555; padding: 4px; border-radius: 4px;
-            width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
+            background: #45423e; border: 1px solid #555; padding: 5px; border-radius: 5px;
+            width: 48px; height: 48px; display: flex; align-items: center; justify-content: center;
             cursor: pointer;
         }
         .promo-btn img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-        .game-over-box h2 { color: #dbaf39; margin: 4px 0 0 0; font-size: 0.95rem; }
-        .game-over-box p { font-size: 0.7rem; margin: 0; }
-        .game-over-box button { padding: 5px; font-size: 0.65rem; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .game-over-box h2 { color: #dbaf39; margin: 4px 0 0 0; font-size: 1.05rem; }
+        .game-over-box p { font-size: 0.82rem; margin: 0; }
+        .game-over-box button { padding: 7px; font-size: 0.8rem; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
         #popPlayAgainBtn { background: #81b64c; color: white; }
         #popCopyPgnBtn { background: #45423e; color: #dbaf39; border: 1px solid #555; }
     </style>
@@ -375,14 +355,13 @@
 <body>
 
     <div class="container">
-        <!-- شريط الأزرار العلوي المحدث -->
         <div class="mode-selector">
             <button id="vsStockfishBtn" class="mode-btn active">ضد المحرك</button>
             <button id="vsFriendBtn" class="mode-btn">ضد صديق</button>
             <button id="importPgnBtn" class="mode-btn">PGN 📥</button>
             <button id="customModeBtn" class="mode-btn">تصميم</button>
-            <button id="undoBtn" class="mode-btn undo-btn" style="flex:0.6; font-size: 0.6rem;">↩️ تراجع</button>
-            <button id="restartBtn" class="mode-btn restart-btn" style="flex:0.6; font-size: 0.6rem;">🔄 جديدة</button>
+            <button id="undoBtn" class="mode-btn undo-btn">↩️ تراجع</button>
+            <button id="restartBtn" class="mode-btn restart-btn">🔄 جديدة</button>
             <button id="flipBoardBtn" class="mode-btn flip-btn">🔄</button>
         </div>
 
@@ -455,7 +434,7 @@
                         </select>
                     </div>
                 </div>
-                <button id="startCustomGameBtn" class="mode-btn" style="background:#dbaf39; color:#000; padding: 4px; margin-top: 2px;">ابدأ التحدي</button>
+                <button id="startCustomGameBtn" class="mode-btn" style="background:#dbaf39; color:#000; padding: 6px; margin-top: 2px;">ابدأ التحدي</button>
             </div>
         </div>
 
@@ -492,7 +471,7 @@
 
         <div id="promotionOverlay" class="promotion-overlay">
             <div class="promotion-box">
-                <p style="margin:0; font-size:0.75rem; color:#dbaf39; font-weight:bold;">اختر قطعة الترقية:</p>
+                <p style="margin:0; font-size:0.85rem; color:#dbaf39; font-weight:bold;">اختر قطعة الترقية:</p>
                 <div class="promotion-options">
                     <button class="promo-btn" data-piece="q"><img id="promo-q" src=""></button>
                     <button class="promo-btn" data-piece="r"><img id="promo-r" src=""></button>
@@ -525,7 +504,7 @@
         let stockfish = null;
         let sourceSquare = null;
         let isEngineThinking = false;
-        let searchMode = 'analysis'; // 'analysis' | 'play'
+        let searchMode = 'analysis';
         let multiPVMoves = [];
         let playerColor = 'w'; 
         let pendingMove = null; 
@@ -914,6 +893,7 @@
             }
             updateClocksDisplay();
             renderMoveLog();
+            if (board) board.resize();
         }
 
         $('#startMatchBtn').on('click', function(e) {
@@ -1241,6 +1221,7 @@
             currentViewingIndex = fullHistoryObjects.length - 1;
 
             initStockfish(); updateStatus(); renderMoveLog(); updateClocksDisplay();
+            if (board) board.resize();
             
             if (gameMode === 'custom_play_stockfish' && playerColor !== game.turn()) { 
                 window.setTimeout(makeStockfishMove, 400); 
@@ -1296,6 +1277,7 @@
         }
 
         board = Chessboard('myBoard', { draggable: false, position: 'start', pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png' });
+        window.addEventListener('resize', () => { if (board) board.resize(); });
         prepareTable();
     </script>
 </body>
