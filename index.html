@@ -910,7 +910,6 @@
       const cpWhite = alphaBeta(chessInstance, Math.max(0, depth - 1), -Infinity, Infinity, !turnIsWhite);
       chessInstance.undo();
 
-      // حفظ التقييم من منظور الأبيض لتوحيد شريط التقييم
       scored.push({
         moveObj: m,
         uci: `${m.from}${m.to}${m.promotion || ''}`,
