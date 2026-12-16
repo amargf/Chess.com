@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>تطبيق الشطرنج الذكي | Stockfish 19</title>
+  <title>تطبيق الشطرنج الذكي | Stockfish</title>
 
   <!-- المكتبات الخارجية (CDN) -->
   <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css" />
@@ -645,7 +645,7 @@
   <div class="player-bar" id="top-player-bar">
     <div class="player-info">
       <span class="player-dot" id="top-dot"></span>
-      <span id="top-player-name">Stockfish 19</span>
+      <span id="top-player-name">Stockfish</span>
     </div>
     <div class="clock-box" id="top-clock">05:00</div>
   </div>
@@ -734,14 +734,17 @@
      2. المتغيرات العامة وحالة التطبيق
      =================================================================== */
   const PIECE_THEME = 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png';
-  const SF_BASE_URL = 'https://cdn.jsdelivr.net/npm/stockfish@19.0.0/src/';
-  const SF_LITE_SINGLE_URL = SF_BASE_URL + 'stockfish-19-lite-single.js';
-  const SF_ASM_URL = SF_BASE_URL + 'stockfish-19-asm.js';
+  const ENGINE_CANDIDATES = [
+    'https://cdn.jsdelivr.net/npm/stockfish@16.0.0/src/stockfish-nnue-16-single.js',
+    'https://unpkg.com/stockfish@16.0.0/src/stockfish-nnue-16-single.js',
+    'https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/stockfish-19-lite-single.js'
+  ];
 
   let game = new Chess();
   let board = null;
   let stockfish = null;
   let engineReady = false;
+  let candidateIndex = 0;
 
   // أوضاع اللعب: 'engine' | 'friend' | 'import' | 'editor' | 'custom_play_stockfish' | 'custom_play_friend'
   let gameMode = 'engine';
@@ -800,7 +803,7 @@
   }
 
   /* ===================================================================
-     4. تهيئة محرك Stockfish 19 (WASM Single-Thread مع بديل ASM-JS)
+     4. تهيئة محرك Stockfish مع تجربة روابط بديلة عند حدوث 403 أو خطأ
      =================================================================== */
   function normalizeLine(data) {
     if (typeof data === 'string') return data;
@@ -813,49 +816,49 @@
     return String(data);
   }
 
-  async function buildEngineWorker(scriptUrl, useAsmFallback) {
-    engineReady = false;
-    document.getElementById('engine-status').textContent = useAsmFallback ? 'تحميل ASM...' : 'تحميل SF19...';
+  function tryNextEngineCandidate() {
+    candidateIndex++;
+    if (candidateIndex < ENGINE_CANDIDATES.length) {
+      initStockfish(candidateIndex);
+    } else {
+      document.getElementById('engine-status').textContent = 'تعذر تحميل المحرك';
+    }
+  }
 
-    let workerUrl = scriptUrl;
-    try {
-      const resp = await fetch(scriptUrl);
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      const rawCode = await resp.text();
-      // ضمان بقاء ملف .wasm في مسار CDN الصحيح حتى لو كان السكربت داخل Blob
-      const patchedCode = rawCode.replace(
-        /(["'])([^"']*\.wasm(?:\?[^"']*)?)\1/g,
-        (match, quote, wasmPath) => {
-          if (/^https?:\/\//i.test(wasmPath) || wasmPath.startsWith('blob:') || wasmPath.startsWith('data:')) {
-            return match;
-          }
-          const clean = wasmPath.replace(/^\.?\//, '');
-          return `${quote}${SF_BASE_URL}${clean}${quote}`;
-        }
-      );
-      const blob = new Blob([patchedCode], { type: 'application/javascript' });
-      workerUrl = URL.createObjectURL(blob);
-    } catch (_) {
-      const wrapper = `importScripts(${JSON.stringify(scriptUrl)});`;
-      workerUrl = URL.createObjectURL(new Blob([wrapper], { type: 'application/javascript' }));
+  function initStockfish(idx = 0) {
+    candidateIndex = idx;
+    engineReady = false;
+    document.getElementById('engine-status').textContent = 'جاري التحميل...';
+
+    if (stockfish) {
+      try { stockfish.terminate(); } catch (_) {}
+      stockfish = null;
     }
 
-    const w = new Worker(workerUrl);
-    let switched = false;
+    const url = ENGINE_CANDIDATES[idx];
+    let advanced = false;
 
-    const fallbackOnce = () => {
-      if (switched || useAsmFallback) {
-        if (!engineReady) document.getElementById('engine-status').textContent = 'خطأ محرك';
-        return;
-      }
-      switched = true;
-      try { w.terminate(); } catch (_) {}
-      initStockfish(true);
+    const advanceOnce = () => {
+      if (advanced || engineReady) return;
+      advanced = true;
+      try { if (w) w.terminate(); } catch (_) {}
+      tryNextEngineCandidate();
     };
 
-    const bootTimeout = setTimeout(() => {
-      if (!engineReady) fallbackOnce();
-    }, 9000);
+    let w = null;
+    try {
+      const code = `importScripts(${JSON.stringify(url)});`;
+      const blobUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+      w = new Worker(blobUrl);
+      stockfish = w;
+    } catch (e) {
+      advanceOnce();
+      return;
+    }
+
+    const timeoutGuard = setTimeout(() => {
+      if (!engineReady) advanceOnce();
+    }, 8000);
 
     w.onmessage = function (event) {
       const text = normalizeLine(event.data);
@@ -863,15 +866,15 @@
       for (const rawLine of lines) {
         const line = rawLine.trim();
         if (!line) continue;
-        if (line === 'readyok') clearTimeout(bootTimeout);
+        if (line === 'readyok') clearTimeout(timeoutGuard);
         handleEngineLine(line);
       }
     };
 
     w.onerror = function (err) {
-      clearTimeout(bootTimeout);
-      console.warn('Stockfish worker error:', err);
-      fallbackOnce();
+      clearTimeout(timeoutGuard);
+      console.warn('Engine candidate failed:', url, err);
+      advanceOnce();
     };
 
     w.postMessage('uci');
@@ -880,16 +883,6 @@
     w.postMessage('setoption name MultiPV value 2');
     w.postMessage('ucinewgame');
     w.postMessage('isready');
-    return w;
-  }
-
-  async function initStockfish(useAsmFallback = false) {
-    if (stockfish) {
-      try { stockfish.terminate(); } catch (_) {}
-      stockfish = null;
-    }
-    const targetUrl = useAsmFallback ? SF_ASM_URL : SF_LITE_SINGLE_URL;
-    stockfish = await buildEngineWorker(targetUrl, useAsmFallback);
   }
 
   function stopEngineSearch() {
@@ -901,7 +894,7 @@
   function handleEngineLine(line) {
     if (line === 'readyok') {
       engineReady = true;
-      document.getElementById('engine-status').textContent = 'SF19 جاهز';
+      document.getElementById('engine-status').textContent = 'المحرك جاهز';
       if (!isGameOver && gameMode !== 'editor') {
         if ((gameMode === 'engine' || gameMode === 'custom_play_stockfish') && game.turn() !== playerColor) {
           makeStockfishMove();
@@ -917,7 +910,7 @@
     }
 
     if (line.startsWith('bestmove')) {
-      document.getElementById('engine-status').textContent = 'SF19 جاهز';
+      document.getElementById('engine-status').textContent = 'المحرك جاهز';
       const parts = line.split(/\s+/);
       const bestMove = parts[1];
 
@@ -1457,8 +1450,8 @@
     const bottomColor = isFlipped ? 'b' : 'w';
 
     if (gameMode === 'engine' || gameMode === 'custom_play_stockfish') {
-      document.getElementById('top-player-name').textContent = topColor === playerColor ? 'أنت' : 'Stockfish 19';
-      document.getElementById('bottom-player-name').textContent = bottomColor === playerColor ? 'أنت' : 'Stockfish 19';
+      document.getElementById('top-player-name').textContent = topColor === playerColor ? 'أنت' : 'Stockfish';
+      document.getElementById('bottom-player-name').textContent = bottomColor === playerColor ? 'أنت' : 'Stockfish';
     } else {
       document.getElementById('top-player-name').textContent = topColor === 'w' ? 'الأبيض' : 'الأسود';
       document.getElementById('bottom-player-name').textContent = bottomColor === 'w' ? 'الأبيض' : 'الأسود';
@@ -1741,7 +1734,7 @@
   $(document).ready(function () {
     initBoard();
     initEditorPalette();
-    initStockfish(false);
+    initStockfish(0);
     updatePlayersUI();
     startClockTimer();
   });
